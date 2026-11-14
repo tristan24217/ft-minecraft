@@ -1,14 +1,16 @@
 package ftminecraft.client;
 
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
-/** Caméra à la première personne. */
+/**
+ * Caméra à la première personne.
+ */
 public final class Camera {
 
     private static final float MAX_PITCH = (float) Math.toRadians(89.9);
 
-    public final Vector3f position = new Vector3f();
+    public final Vector3d position = new Vector3d();
     private float yaw;
     private float pitch;
 
@@ -25,7 +27,7 @@ public final class Camera {
         pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + deltaPitch));
     }
 
-    /** Déplacement relatif à l'orientation horizontale de la caméra (avant/droite), plus la verticale. */
+    /** Déplacement relatif à l'orientation horizontale de la caméra, plus la verticale. */
     public void move(float forward, float right, float up) {
         float sin = (float) Math.sin(yaw);
         float cos = (float) Math.cos(yaw);
@@ -36,7 +38,7 @@ public final class Camera {
 
     public Matrix4f viewProjection(float aspect) {
         projection.setPerspective((float) Math.toRadians(fovDegrees), aspect, near, far);
-        view.identity().rotateX(-pitch).rotateY(yaw).translate(-position.x, -position.y, -position.z);
+        view.identity().rotateX(-pitch).rotateY(yaw);
         return projection.mul(view, viewProjection);
     }
 
