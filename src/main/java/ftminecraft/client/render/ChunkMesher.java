@@ -2,12 +2,11 @@ package ftminecraft.client.render;
 
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
-import ftminecraft.world.World;
 
 import java.util.Arrays;
 
 /**
- * Transforme un chunk en triangles.
+ * Transforme un chunk en triangles. Seules les faces en contact avec un bloc non opaque sont émises.
  */
 public final class ChunkMesher {
 
@@ -16,7 +15,7 @@ public final class ChunkMesher {
     private static final int[] DY = {0, 0, 1, -1, 0, 0};
     private static final int[] DZ = {0, 0, 0, 0, 1, -1};
 
-    // Les 4 coins de chaque face, sens anti-horaire vu de l'extérieur, en partant du coin bas-gauche.
+    // Les 4 coins de chaque face.
     private static final int[][] CORNERS = {
             {1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1}, // +X
             {0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0}, // -X
@@ -45,11 +44,12 @@ public final class ChunkMesher {
     private int[] vertices = new int[1 << 16];
     private int count;
 
-    /** Reconstruit le maillage du chunk */
-    public void build(World world, Chunk chunk) {
+    /**
+     * Reconstruit le maillage du chunk.
+     */
+    public void build(Chunk chunk, Chunk xPos, Chunk xNeg, Chunk zPos, Chunk zNeg) {
         count = 0;
-        int baseX = chunk.cx * Chunk.SIZE;
-        int baseZ = chunk.cz * Chunk.SIZE;
+        int last = Chunk.SIZE - 1;
         int topY = chunk.topY();
 
         for (int y = 0; y <= topY; y++) {
@@ -69,10 +69,16 @@ public final class ChunkMesher {
                             continue;
                         } else if (ny >= Chunk.HEIGHT) {
                             neighbor = 0;
-                        } else if (nx >= 0 && nx < Chunk.SIZE && nz >= 0 && nz < Chunk.SIZE) {
-                            neighbor = chunk.get(nx, ny, nz);
+                        } else if (nx > last) {
+                            neighbor = xPos.get(0, ny, nz);
+                        } else if (nx < 0) {
+                            neighbor = xNeg.get(last, ny, nz);
+                        } else if (nz > last) {
+                            neighbor = zPos.get(nx, ny, 0);
+                        } else if (nz < 0) {
+                            neighbor = zNeg.get(nx, ny, last);
                         } else {
-                            neighbor = world.blockId(baseX + nx, ny, baseZ + nz); // chunk voisin
+                            neighbor = chunk.get(nx, ny, nz);
                         }
                         if (!OPAQUE[neighbor]) {
                             quad(x, y, z, face, TEXTURE_LAYER[id][face]);

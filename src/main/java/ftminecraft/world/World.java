@@ -21,6 +21,10 @@ public final class World {
         return chunks.values();
     }
 
+    public int size() {
+        return chunks.size();
+    }
+
     /** Identifiant du bloc en coordonnées monde */
     public int blockId(int x, int y, int z) {
         if (y < 0 || y >= Chunk.HEIGHT) {

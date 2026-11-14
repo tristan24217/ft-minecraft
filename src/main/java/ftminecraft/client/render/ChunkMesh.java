@@ -14,15 +14,18 @@ public final class ChunkMesh {
 
     public final int cx;
     public final int cz;
+    /** Hauteur du plus haut bloc */
+    public final int maxY;
 
     private final int vao;
     private final int vbo;
     private final int vertexCount;
 
-    public ChunkMesh(int cx, int cz, int[] vertices, int vertexCount) {
+    public ChunkMesh(int cx, int cz, int maxY, int[] vertices, int vertexCount) {
         this.cx = cx;
         this.cz = cz;
         this.vertexCount = vertexCount;
+        this.maxY = maxY;
 
         vao = glGenVertexArrays();
         vbo = glGenBuffers();

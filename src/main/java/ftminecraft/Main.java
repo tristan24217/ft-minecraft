@@ -16,23 +16,39 @@ public final class Main {
             System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
             System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
         }
-        
+
         long maxFrames = -1;
         boolean screenshotAtEnd = false;
+        double startX = 0.5;
+        double startZ = 0.5;
+        double autoFlySpeed = 0;
         for (String arg : args) {
-            if (arg.equals("--screenshot")) {
-                screenshotAtEnd = true;
-            } else if (arg.startsWith("--frames=")) {
-                try {
+            try {
+                if (arg.equals("--screenshot")) {
+                    screenshotAtEnd = true;
+                } else if (arg.startsWith("--frames=")) {
                     maxFrames = Long.parseLong(arg.substring("--frames=".length()));
-                } catch (NumberFormatException e) {
-                    System.err.println("[ft_minecraft] Option invalide ignorée : " + arg);
+                } else if (arg.startsWith("--fly=")) {
+                    autoFlySpeed = Math.max(0, Math.min(10_000, Double.parseDouble(arg.substring("--fly=".length()))));
+                } else if (arg.startsWith("--pos=")) {
+                    String[] parts = arg.substring("--pos=".length()).split(",");
+                    double x = Double.parseDouble(parts[0]);
+                    double z = Double.parseDouble(parts[1]);
+                    if (Math.abs(x) > 1.0e9 || Math.abs(z) > 1.0e9) {
+                        throw new IllegalArgumentException("position hors limites");
+                    }
+                    startX = x;
+                    startZ = z;
+                } else {
+                    System.err.println("[ft_minecraft] Option inconnue ignorée : " + arg);
                 }
+            } catch (RuntimeException e) {
+                System.err.println("[ft_minecraft] Option invalide ignorée : " + arg);
             }
         }
 
         int exitCode = 0;
-        Game game = new Game(maxFrames, screenshotAtEnd);
+        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startZ, autoFlySpeed));
         try {
             game.run();
         } catch (Throwable t) {

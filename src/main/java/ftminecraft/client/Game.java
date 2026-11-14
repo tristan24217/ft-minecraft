@@ -3,7 +3,6 @@ package ftminecraft.client;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
-import ftminecraft.world.Chunk;
 import ftminecraft.world.World;
 import ftminecraft.world.gen.TerrainGenerator;
 import org.joml.Vector3f;
@@ -22,29 +21,32 @@ import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 
-/** Boucle principale du client */
+/** Boucle principale du client. */
 public final class Game {
 
     private static final String TITLE = "ft_minecraft";
 
     private static final float FLY_SPEED = 20f;
     private static final float SPRINT_FACTOR = 2f;
+    private static final float BOOST_FACTOR = 10f;
     private static final float MOUSE_SENSITIVITY = 0.0022f;
     private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
 
-    // Monde provisoire de taille fixe.
-    private static final int WORLD_RADIUS_CHUNKS = 12;
-    private static final float FOG_START = 120f;
-    private static final float FOG_END = 190f;
+    /** Distance de rendu en blocs. */
+    private static final int RENDER_DISTANCE = 260;
 
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
 
-    private final long maxFrames;
-    private final boolean screenshotAtEnd;
+    /** Options de lancement. */
+    public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startZ,
+                          double autoFlySpeed) {}
+
+    private final Options options;
 
     private Window window;
     private Input input;
     private WorldRenderer worldRenderer;
+    private ChunkStreamer streamer;
     private final World world = new World();
     private final Camera camera = new Camera();
 
@@ -52,9 +54,8 @@ public final class Game {
     private double lastFps;
     private double lastFrameMs;
 
-    public Game(long maxFrames, boolean screenshotAtEnd) {
-        this.maxFrames = maxFrames;
-        this.screenshotAtEnd = screenshotAtEnd;
+    public Game(Options options) {
+        this.options = options;
     }
 
     public void run() {
@@ -71,13 +72,14 @@ public final class Game {
             statTimer += now - last;
             last = now;
 
-            boolean lastFrame = maxFrames > 0 && frames + 1 >= maxFrames;
-            if (lastFrame && screenshotAtEnd) {
+            boolean lastFrame = options.maxFrames() > 0 && frames + 1 >= options.maxFrames();
+            if (lastFrame && options.screenshotAtEnd()) {
                 screenshotRequested = true;
             }
 
             window.pollEvents();
             update(dt);
+            streamer.update(camera.position.x, camera.position.z);
             if (!window.isMinimized()) {
                 render();
                 if (screenshotRequested) {
@@ -99,6 +101,7 @@ public final class Game {
 
             frames++;
             if (lastFrame) {
+                System.out.println(statsLine());
                 window.requestClose();
             }
         }
@@ -116,35 +119,17 @@ public final class Game {
 
         worldRenderer = new WorldRenderer();
         TerrainGenerator generator = new TerrainGenerator();
-        buildWorld(generator);
+        streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
 
-        camera.position.set(0.5, generator.height(0, 0) + 12.0, 0.5);
+        int blockX = (int) Math.floor(options.startX());
+        int blockZ = (int) Math.floor(options.startZ());
+        camera.position.set(options.startX(), generator.height(blockX, blockZ) + 12.0, options.startZ());
         camera.rotate(0f, (float) Math.toRadians(-15));
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace/Maj monter/descendre | Ctrl sprint"
-                + " | clic = capturer la souris | flèches = regarder | Échap = libérer la souris puis quitter"
+                + " | B turbo x10 (test) | clic = capturer la souris | flèches = regarder"
+                + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran");
-    }
-
-    /** Génère puis maille tout le monde d'un coup, en chronométrant les deux phases. */
-    private void buildWorld(TerrainGenerator generator) {
-        long t0 = System.nanoTime();
-        for (int cz = -WORLD_RADIUS_CHUNKS; cz < WORLD_RADIUS_CHUNKS; cz++) {
-            for (int cx = -WORLD_RADIUS_CHUNKS; cx < WORLD_RADIUS_CHUNKS; cx++) {
-                world.put(generator.generate(cx, cz));
-            }
-        }
-        long t1 = System.nanoTime();
-        worldRenderer.buildAll(world);
-        long t2 = System.nanoTime();
-
-        int chunks = world.chunks().size();
-        System.out.println(String.format(Locale.ROOT,
-                "[ft_minecraft] Monde    : %d chunks (%d x %d blocs) | génération %.0f ms | maillage %.0f ms"
-                        + " (%.2f ms/chunk) | %d triangles",
-                chunks, 2 * WORLD_RADIUS_CHUNKS * Chunk.SIZE, 2 * WORLD_RADIUS_CHUNKS * Chunk.SIZE,
-                (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t2 - t1) / 1e6 / Math.max(1, chunks),
-                worldRenderer.triangleCount()));
     }
 
     private void logEnvironment() {
@@ -191,7 +176,7 @@ public final class Game {
             screenshotRequested = true;
         }
 
-        // Vu avec la souris ou flèches du clavier au cas où.
+        // Capture de la souris ou flèches du clavier en secours.
         float yaw = input.mouseDeltaX() * MOUSE_SENSITIVITY;
         float pitch = -input.mouseDeltaY() * MOUSE_SENSITIVITY;
         if (input.isDown(GLFW_KEY_RIGHT)) yaw += KEY_LOOK_SPEED * dt;
@@ -214,8 +199,12 @@ public final class Game {
             forward /= horizontal;
             right /= horizontal;
         }
-        float speed = FLY_SPEED * (input.isDown(GLFW_KEY_LEFT_CONTROL) ? SPRINT_FACTOR : 1f) * dt;
+        float speed = FLY_SPEED * dt;
+        if (input.isDown(GLFW_KEY_LEFT_CONTROL)) speed *= SPRINT_FACTOR;
+        if (input.isDown(GLFW_KEY_B)) speed *= BOOST_FACTOR;
         camera.move(forward * speed, right * speed, up * speed);
+
+        camera.position.x += options.autoFlySpeed() * dt;
     }
 
     private void render() {
@@ -224,27 +213,32 @@ public final class Game {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         float aspect = (float) window.width() / window.height();
-        worldRenderer.render(camera, aspect, SKY_COLOR, FOG_START, FOG_END);
+        worldRenderer.render(camera, aspect, SKY_COLOR, RENDER_DISTANCE);
     }
 
     private void updateTitle() {
         window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | %d chunks | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
+                "%s | %.0f FPS (%.2f ms) | vsync %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
                 TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off",
-                worldRenderer.chunkCount(), worldRenderer.triangleCount(),
+                worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
                 camera.position.x, camera.position.y, camera.position.z,
                 camera.yawDegrees(), camera.pitchDegrees()));
     }
 
-    /** Statistiques de la fenêtre */
+    /** Statistiques de la fenêtre. */
     private String statsLine() {
-        return String.format(Locale.ROOT,
-                "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | %d chunks | %d triangles",
-                lastFps, lastFrameMs, window.vsync() ? "on" : "off",
-                window.width(), window.height(), worldRenderer.chunkCount(), worldRenderer.triangleCount());
+                return String.format(Locale.ROOT,
+                "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
+                        + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
+                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f",
+                lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
+                worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
+                streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
+                streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
+                camera.position.x, camera.position.y, camera.position.z);
     }
 
-    /** Lit le framebuffer courant et l'enregistre */
+    /** Lit le framebuffer courant et l'enregistre. */
     private void saveScreenshot() {
         int w = window.width();
         int h = window.height();
@@ -259,7 +253,7 @@ public final class Game {
                 for (int x = 0; x < w; x++) {
                     int i = (y * w + x) * 4;
                     int rgb = ((pixels.get(i) & 0xFF) << 16) | ((pixels.get(i + 1) & 0xFF) << 8) | (pixels.get(i + 2) & 0xFF);
-                    image.setRGB(x, h - 1 - y, rgb);
+                    image.setRGB(x, h - 1 - y, rgb); 
                 }
             }
             File dir = new File("screenshots");
@@ -281,6 +275,7 @@ public final class Game {
     /** Libère les ressources. */
     public void shutdown() {
         try {
+            if (streamer != null) streamer.shutdown();
             if (worldRenderer != null) worldRenderer.delete();
             if (input != null) input.destroy();
         } catch (Throwable t) {
