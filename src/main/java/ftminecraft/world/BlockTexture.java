@@ -5,5 +5,16 @@ public enum BlockTexture {
     GRASS_SIDE,
     DIRT,
     STONE,
-    SAND
+    SAND,
+    SNOW,
+    SNOWY_GRASS_SIDE,
+    RED_SAND,
+    TERRACOTTA_RED,
+    TERRACOTTA_ORANGE,
+    TERRACOTTA_WHITE,
+    SWAMP_GRASS_TOP,
+    SWAMP_GRASS_SIDE,
+    GRAVEL,
+    WATER,
+    ICE
 }

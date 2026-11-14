@@ -22,6 +22,7 @@ public final class Main {
         double startX = 0.5;
         double startZ = 0.5;
         double autoFlySpeed = 0;
+        long seed = 42;
         for (String arg : args) {
             try {
                 if (arg.equals("--screenshot")) {
@@ -39,6 +40,8 @@ public final class Main {
                     }
                     startX = x;
                     startZ = z;
+                } else if (arg.startsWith("--seed=")) {
+                    seed = Long.parseLong(arg.substring("--seed=".length()));
                 } else {
                     System.err.println("[ft_minecraft] Option inconnue ignorée : " + arg);
                 }
@@ -48,7 +51,7 @@ public final class Main {
         }
 
         int exitCode = 0;
-        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startZ, autoFlySpeed));
+        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startZ, autoFlySpeed, seed));
         try {
             game.run();
         } catch (Throwable t) {

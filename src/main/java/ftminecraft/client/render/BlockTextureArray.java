@@ -73,6 +73,35 @@ public final class BlockTextureArray {
             }
             case SAND:
                 return shade(0xDCCFA0, 0.90f + 0.14f * noise(x, y, 5));
+                        case SNOW:
+                return shade(0xF2F6FA, 0.94f + 0.06f * noise(x, y, 6));
+            case SNOWY_GRASS_SIDE: {
+                // Terre surmontée d'une couche de neige de hauteur irrégulière.
+                int fringe = 3 + (int) (noise(x, 0, 8) * 3);
+                return y < fringe ? shade(0xF2F6FA, 0.92f + 0.08f * noise(x, y, 6)) : dirt(x, y);
+            }
+            case RED_SAND:
+                return shade(0xC2683A, 0.90f + 0.14f * noise(x, y, 9));
+            case TERRACOTTA_RED:
+                return shade(0x9C4A33, 0.90f + 0.14f * noise(x / 4, y, 10));
+            case TERRACOTTA_ORANGE:
+                return shade(0xBE6E36, 0.90f + 0.14f * noise(x / 4, y, 11));
+            case TERRACOTTA_WHITE:
+                return shade(0xD9C2AA, 0.90f + 0.12f * noise(x / 4, y, 12));
+            case SWAMP_GRASS_TOP:
+                return shade(0x4F6B33, 0.80f + 0.30f * noise(x, y, 13));
+            case SWAMP_GRASS_SIDE: {
+                int fringe = 2 + (int) (noise(x, 0, 14) * 3);
+                return y < fringe ? shade(0x4F6B33, 0.78f + 0.30f * noise(x, y, 13)) : dirt(x, y);
+            }
+            case GRAVEL: {
+                float n = noise(x / 2, y / 2, 15) * 0.7f + noise(x, y, 16) * 0.3f;
+                return shade(0x8A8580, 0.70f + 0.45f * n);
+            }
+            case WATER:
+                return shade(0x2F5FB8, 0.94f + 0.10f * noise(x / 4, y / 2, 17));
+            case ICE:
+                return shade(0xA9CDEF, 0.94f + 0.08f * noise(x / 3, y / 3, 18));
             default:
                 return 0xFF00FF; // couleur d'une texture oubliée, bien visible
         }

@@ -6,7 +6,18 @@ public enum Block {
     GRASS(true, BlockTexture.GRASS_TOP, BlockTexture.GRASS_SIDE, BlockTexture.DIRT),
     DIRT(true, BlockTexture.DIRT, BlockTexture.DIRT, BlockTexture.DIRT),
     STONE(true, BlockTexture.STONE, BlockTexture.STONE, BlockTexture.STONE),
-    SAND(true, BlockTexture.SAND, BlockTexture.SAND, BlockTexture.SAND);
+    SAND(true, BlockTexture.SAND, BlockTexture.SAND, BlockTexture.SAND),
+    SNOW(true, BlockTexture.SNOW, BlockTexture.SNOW, BlockTexture.SNOW),
+    SNOWY_GRASS(true, BlockTexture.SNOW, BlockTexture.SNOWY_GRASS_SIDE, BlockTexture.DIRT),
+    RED_SAND(true, BlockTexture.RED_SAND, BlockTexture.RED_SAND, BlockTexture.RED_SAND),
+    TERRACOTTA_RED(true, BlockTexture.TERRACOTTA_RED, BlockTexture.TERRACOTTA_RED, BlockTexture.TERRACOTTA_RED),
+    TERRACOTTA_ORANGE(true, BlockTexture.TERRACOTTA_ORANGE, BlockTexture.TERRACOTTA_ORANGE, BlockTexture.TERRACOTTA_ORANGE),
+    TERRACOTTA_WHITE(true, BlockTexture.TERRACOTTA_WHITE, BlockTexture.TERRACOTTA_WHITE, BlockTexture.TERRACOTTA_WHITE),
+    SWAMP_GRASS(true, BlockTexture.SWAMP_GRASS_TOP, BlockTexture.SWAMP_GRASS_SIDE, BlockTexture.DIRT),
+    GRAVEL(true, BlockTexture.GRAVEL, BlockTexture.GRAVEL, BlockTexture.GRAVEL),
+    // Transparence de l'eau à venir.
+    WATER(true, BlockTexture.WATER, BlockTexture.WATER, BlockTexture.WATER),
+    ICE(true, BlockTexture.ICE, BlockTexture.ICE, BlockTexture.ICE);
 
     private static final Block[] VALUES = values();
 

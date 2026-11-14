@@ -4,6 +4,7 @@ import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
 import ftminecraft.world.World;
+import ftminecraft.world.gen.Biome;
 import ftminecraft.world.gen.TerrainGenerator;
 import org.joml.Vector3f;
 import org.lwjgl.Version;
@@ -39,7 +40,7 @@ public final class Game {
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startZ,
-                          double autoFlySpeed) {}
+                          double autoFlySpeed, long seed) {}
 
     private final Options options;
 
@@ -49,6 +50,7 @@ public final class Game {
     private ChunkStreamer streamer;
     private final World world = new World();
     private final Camera camera = new Camera();
+    private TerrainGenerator generator;
 
     private boolean screenshotRequested;
     private double lastFps;
@@ -118,18 +120,40 @@ public final class Game {
         glFrontFace(GL_CCW);
 
         worldRenderer = new WorldRenderer();
-        TerrainGenerator generator = new TerrainGenerator();
+        generator = new TerrainGenerator(options.seed());
+        System.out.println("[ft_minecraft] Graine   : " + generator.seed());
         streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
 
-        int blockX = (int) Math.floor(options.startX());
-        int blockZ = (int) Math.floor(options.startZ());
-        camera.position.set(options.startX(), generator.height(blockX, blockZ) + 12.0, options.startZ());
+        placeCameraAbove(options.startX(), options.startZ());
         camera.rotate(0f, (float) Math.toRadians(-15));
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace/Maj monter/descendre | Ctrl sprint"
                 + " | B turbo x10 (test) | clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran");
+    }
+
+    /** Place la caméra quelques blocs au-dessus du sol en (x, z) */
+    private void placeCameraAbove(double x, double z) {
+        int ground = generator.height((int) Math.floor(x), (int) Math.floor(z));
+        camera.position.set(x, Math.max(ground, TerrainGenerator.SEA_LEVEL) + 14.0, z);
+    }
+
+    /** Place la caméra au biome demandé le plus proche */
+    private void teleportToBiome(Biome biome) {
+        int x = (int) Math.floor(camera.position.x);
+        int z = (int) Math.floor(camera.position.z);
+        int[] target = generator.findNearest(biome, x, z);
+        if (target == null) {
+            System.out.println("[ft_minecraft] Aucun biome « " + biome.label + " » trouvé à proximité");
+            return;
+        }
+        placeCameraAbove(target[0] + 0.5, target[1] + 0.5);
+        System.out.println("[ft_minecraft] Biome ' " + biome.label + " ' en " + target[0] + ", " + target[1]);
+    }
+
+    private Biome currentBiome() {
+        return generator.biomeAt((int) Math.floor(camera.position.x), (int) Math.floor(camera.position.z));
     }
 
     private void logEnvironment() {
@@ -175,6 +199,13 @@ public final class Game {
         if (input.wasPressed(GLFW_KEY_F2)) {
             screenshotRequested = true;
         }
+        // Un biome par chiffre sur le clavier.
+        Biome[] biomes = Biome.values();
+        for (int i = 0; i < biomes.length; i++) {
+            if (input.wasPressed(GLFW_KEY_1 + i)) {
+                teleportToBiome(biomes[i]);
+            }
+        }
 
         // Capture de la souris ou flèches du clavier en secours.
         float yaw = input.mouseDeltaX() * MOUSE_SENSITIVITY;
@@ -218,8 +249,8 @@ public final class Game {
 
     private void updateTitle() {
         window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
-                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off",
+                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
+                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", currentBiome().label,
                 worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
                 camera.position.x, camera.position.y, camera.position.z,
                 camera.yawDegrees(), camera.pitchDegrees()));
@@ -227,15 +258,15 @@ public final class Game {
 
     /** Statistiques de la fenêtre. */
     private String statsLine() {
-                return String.format(Locale.ROOT,
+        return String.format(Locale.ROOT,
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
                         + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
-                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f",
+                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s",
                 lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
                 worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
-                camera.position.x, camera.position.y, camera.position.z);
+                camera.position.x, camera.position.y, camera.position.z, currentBiome().label);
     }
 
     /** Lit le framebuffer courant et l'enregistre. */
