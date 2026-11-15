@@ -17,7 +17,11 @@ public enum Block {
     GRAVEL(true, BlockTexture.GRAVEL, BlockTexture.GRAVEL, BlockTexture.GRAVEL),
     // Transparence de l'eau à venir.
     WATER(true, BlockTexture.WATER, BlockTexture.WATER, BlockTexture.WATER),
-    ICE(true, BlockTexture.ICE, BlockTexture.ICE, BlockTexture.ICE);
+    ICE(true, BlockTexture.ICE, BlockTexture.ICE, BlockTexture.ICE),
+    COAL_ORE(true, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE),
+    IRON_ORE(true, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE),
+    GOLD_ORE(true, BlockTexture.GOLD_ORE, BlockTexture.GOLD_ORE, BlockTexture.GOLD_ORE),
+    DIAMOND_ORE(true, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE);
 
     private static final Block[] VALUES = values();
 
@@ -50,5 +54,9 @@ public enum Block {
         if (face == 2) return top;
         if (face == 3) return bottom;
         return side;
+    }
+
+    public boolean isOre() {
+        return this == COAL_ORE || this == IRON_ORE || this == GOLD_ORE || this == DIAMOND_ORE;
     }
 }

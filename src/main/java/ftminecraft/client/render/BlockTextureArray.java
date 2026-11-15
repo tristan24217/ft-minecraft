@@ -102,6 +102,14 @@ public final class BlockTextureArray {
                 return shade(0x2F5FB8, 0.94f + 0.10f * noise(x / 4, y / 2, 17));
             case ICE:
                 return shade(0xA9CDEF, 0.94f + 0.08f * noise(x / 3, y / 3, 18));
+                        case COAL_ORE:
+                return ore(x, y, 0x26262A, 19);
+            case IRON_ORE:
+                return ore(x, y, 0xD0A27C, 20);
+            case GOLD_ORE:
+                return ore(x, y, 0xF4D23C, 21);
+            case DIAMOND_ORE:
+                return ore(x, y, 0x62E2E8, 22);
             default:
                 return 0xFF00FF; // couleur d'une texture oubliée, bien visible
         }
@@ -124,5 +132,12 @@ public final class BlockTextureArray {
         int g = Math.min(255, (int) (((rgb >> 8) & 0xFF) * factor));
         int b = Math.min(255, (int) ((rgb & 0xFF) * factor));
         return (r << 16) | (g << 8) | b;
+    }
+
+    private static int ore(int x, int y, int color, int seed) {
+        if (noise(x / 2, y / 2, seed) > 0.70f) {
+            return shade(color, 0.85f + 0.25f * noise(x, y, seed + 100));
+        }
+        return pixel(BlockTexture.STONE, x, y);
     }
 }

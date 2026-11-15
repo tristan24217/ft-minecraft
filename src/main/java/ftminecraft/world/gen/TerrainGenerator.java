@@ -6,6 +6,8 @@ import ftminecraft.world.Chunk;
 import static ftminecraft.world.gen.Noise.lerp;
 import static ftminecraft.world.gen.Noise.smoothstep;
 
+import java.util.Arrays;
+
 /**
  * Génère le terrain à partir d'une graine.
  * toujours la même colonne, quel que soit l'ordre de chargement des chunks
@@ -24,17 +26,50 @@ public final class TerrainGenerator {
     private static final double COAST_START = -0.15;
     private static final double COAST_END = -0.30;
 
+    // Distance à la ligne de rivière, en unités du bruit.
+    private static final double RIVER_SCALE = 1.0 / 650.0;
+    private static final double RIVER_VALLEY = 0.11;  // début de la vallée
+    private static final double RIVER_CHANNEL = 0.02; // bord de l'eau
+
+    // Lacs : au plus un par case de la grille.
+    private static final int LAKE_CELL = 256;
+    private static final double LAKE_CHANCE = 0.6;
+    private static final double LAKE_MIN_RADIUS = 14;
+    private static final double LAKE_MAX_RADIUS = 44;
+    private static final double LAKE_SHORE = 12;
+    private static final double LAKE_WOBBLE = 6;  // irrégularité du contour
+    private static final double LAKE_REACH = LAKE_MAX_RADIUS + LAKE_SHORE + LAKE_WOBBLE;
+
     private static final Block[] STRATA = {
         Block.TERRACOTTA_RED, Block.TERRACOTTA_RED, Block.TERRACOTTA_ORANGE, Block.TERRACOTTA_RED,
         Block.TERRACOTTA_WHITE, Block.TERRACOTTA_ORANGE, Block.TERRACOTTA_ORANGE, Block.TERRACOTTA_RED,
         Block.TERRACOTTA_RED, Block.TERRACOTTA_WHITE, Block.TERRACOTTA_RED, Block.TERRACOTTA_ORANGE,
     };
 
-    private static final class Column {
+    static final class Column {
+        double exactHeight;
         int height;       // y du bloc solide le plus haut
+        int waterLevel;   // y du bloc d'eau le plus haut
         Biome biome;
         double dominance; // 1 au coeur d'un biome et plus faible dans les zones de transition
+        double riverValley;
     }
+
+    static final class Lake {
+        final int x;
+        final int z;
+        final double radius;
+        final int waterLevel;
+
+        Lake(int x, int z, double radius, int waterLevel) {
+            this.x = x;
+            this.z = z;
+            this.radius = radius;
+            this.waterLevel = waterLevel;
+        }
+    }
+
+    private static final Lake[] NO_LAKES = new Lake[0];
 
     private final long seed;
     private final Noise temperature;
@@ -47,6 +82,12 @@ public final class TerrainGenerator {
     private final Noise mesas;
     private final Noise islands;
     private final Noise borders;
+    private final Noise rivers;
+    private final Noise riverWarp;
+    private final Noise lakeShape;
+    private final int lakeSeed;
+    private final OreGenerator ores;
+    private final CaveCarver caves;
 
     public TerrainGenerator(long seed) {
         this.seed = seed;
@@ -60,6 +101,12 @@ public final class TerrainGenerator {
         mesas = new Noise(seed * 31 + 8);
         islands = new Noise(seed * 31 + 9);
         borders = new Noise(seed * 31 + 10);
+        rivers = new Noise(seed * 31 + 11);
+        riverWarp = new Noise(seed * 31 + 12);
+        lakeShape = new Noise(seed * 31 + 13);
+        lakeSeed = (int) (seed * 31 + 14);
+        ores = new OreGenerator(seed * 31 + 15);
+        caves = new CaveCarver(seed * 31 + 16, this);
     }
 
     public long seed() {
@@ -69,6 +116,7 @@ public final class TerrainGenerator {
     public int height(int x, int z) {
         Column column = new Column();
         sample(x, z, column);
+        applyLakes(x, z, column, lakesNear(x, z, x, z));
         return column.height;
     }
 
@@ -79,8 +127,7 @@ public final class TerrainGenerator {
     }
 
     /**
-     * Cherche le cœur de biome le plus proche de (fromX, fromZ) en examinant des anneaux de plus en
-     * plus grands. Renvoie {x, z}, ou null si rien n'est trouvé dans le rayon exploré.
+     * Cherche le coeur de biome le plus proche de (fromX, fromZ).
      */
     public int[] findNearest(Biome biome, int fromX, int fromZ) {
         final int step = 96;
@@ -106,26 +153,34 @@ public final class TerrainGenerator {
     public Chunk generate(int cx, int cz) {
         Chunk chunk = new Chunk(cx, cz);
         Column column = new Column();
+        int baseX = cx * Chunk.SIZE;
+        int baseZ = cz * Chunk.SIZE;
+        // Les lacs sont cherchés une fois par chunk
+        Lake[] lakes = lakesNear(baseX, baseZ, baseX + Chunk.SIZE - 1, baseZ + Chunk.SIZE - 1);
         for (int z = 0; z < Chunk.SIZE; z++) {
             for (int x = 0; x < Chunk.SIZE; x++) {
                 int worldX = cx * Chunk.SIZE + x;
                 int worldZ = cz * Chunk.SIZE + z;
                 sample(worldX, worldZ, column);
+                applyLakes(worldX, worldZ, column, lakes);
                 fillColumn(chunk, x, z, worldX, worldZ, column);
             }
         }
+        ores.generate(chunk);
+        caves.carve(chunk, lakes);
         return chunk;
     }
 
     private void fillColumn(Chunk chunk, int x, int z, int worldX, int worldZ, Column column) {
         int h = column.height;
         Biome biome = column.biome;
+        int water = column.waterLevel;
 
         for (int y = 0; y <= h; y++) {
-            chunk.set(x, y, z, blockAt(biome, y, h, worldX, worldZ));
+            chunk.set(x, y, z, blockAt(biome, y, h, water, worldX, worldZ));
         }
-        if (h < SEA_LEVEL) {
-            for (int y = h + 1; y < SEA_LEVEL; y++) {
+        if (h < water) {
+            for (int y = h + 1; y < water; y++) {
                 chunk.set(x, y, z, Block.WATER);
             }
             chunk.set(x, SEA_LEVEL, z, biome == Biome.TUNDRA ? Block.ICE : Block.WATER);
@@ -133,7 +188,7 @@ public final class TerrainGenerator {
     }
 
     /** Choix du bloc selon la hauteur d'une colonne. */
-    private Block blockAt(Biome biome, int y, int surface, int worldX, int worldZ) {
+    private Block blockAt(Biome biome, int y, int surface, int water, int worldX, int worldZ) {
         int depth = surface - y; // 0 = bloc de surface
 
         if (biome == Biome.CANYON && y >= 56) {
@@ -147,7 +202,7 @@ public final class TerrainGenerator {
             return Block.STONE;
         }
 
-        if (surface < SEA_LEVEL) { // sous l'eau
+        if (surface < water) { // sous l'eau
             if (biome == Biome.SWAMP) return Block.DIRT;
             return surface < SEA_LEVEL - 10 ? Block.GRAVEL : Block.SAND;
         }
@@ -225,10 +280,27 @@ public final class TerrainGenerator {
             dominant = Biome.OCEAN;
         }
 
-        out.height = (int) Math.floor(Math.max(2, Math.min(MAX_HEIGHT, height)));
+        // Creusage des rivières.
+        double valley = 0;
+        if (ocean < 1) {
+            double river = riverDistance(x, z);
+            if (river < RIVER_VALLEY) {
+                valley = smoothstep(RIVER_VALLEY, RIVER_CHANNEL, river);
+                double carved = lerp(height, SEA_LEVEL + 1, valley);
+                if (river < RIVER_CHANNEL) {
+                    carved = lerp(SEA_LEVEL + 1, SEA_LEVEL - 4.5, smoothstep(RIVER_CHANNEL, RIVER_CHANNEL * 0.3, river));
+                }
+                double strength = (1 - smoothstep(96, 132, height)) * (1 - ocean);
+                height = Math.min(height, lerp(height, carved, strength));
+            }
+        }
+
         out.biome = dominant;
         double landDominance = bestWeight / weightSum;
         out.dominance = dominant == Biome.OCEAN ? ocean : landDominance * (1 - ocean);
+        out.riverValley = valley;
+        out.waterLevel = SEA_LEVEL;
+        setHeight(out, height);
     }
 
     private static double climateDistance(Biome biome, double temperature, double humidity) {
@@ -281,5 +353,117 @@ public final class TerrainGenerator {
         double floor = 43 + 9 * hills.fbm(x / 110, z / 110, 3);
         double island = smoothstep(0.16, 0.42, islands.fbm(x / 230, z / 230, 3));
         return floor + island * (27 + 7 * detail.fbm(x / 40, z / 40, 2));
+    }
+
+    private static void setHeight(Column column, double height) {
+        column.exactHeight = Math.max(2, Math.min(MAX_HEIGHT, height));
+        column.height = (int) Math.floor(column.exactHeight);
+    }
+
+    /**
+     * Distance à la rivière la plus proche, en unités du bruit.
+     */
+    private double riverDistance(double x, double z) {
+        double warpX = 38 * riverWarp.sample(x / 130, z / 130);
+        double warpZ = 38 * riverWarp.sample(z / 130 + 57.3, x / 130 - 21.9);
+        return Math.abs(rivers.fbm((x + warpX) * RIVER_SCALE, (z + warpZ) * RIVER_SCALE, 2));
+    }
+
+    /** Lacs dont la zone d'influence touche le rectangle donné. */
+    private Lake[] lakesNear(int minX, int minZ, int maxX, int maxZ) {
+        int reach = (int) Math.ceil(LAKE_REACH);
+        int cellMinX = Math.floorDiv(minX - reach, LAKE_CELL);
+        int cellMaxX = Math.floorDiv(maxX + reach, LAKE_CELL);
+        int cellMinZ = Math.floorDiv(minZ - reach, LAKE_CELL);
+        int cellMaxZ = Math.floorDiv(maxZ + reach, LAKE_CELL);
+
+        Lake[] found = NO_LAKES;
+        for (int cellZ = cellMinZ; cellZ <= cellMaxZ; cellZ++) {
+            for (int cellX = cellMinX; cellX <= cellMaxX; cellX++) {
+                Lake lake = lakeInCell(cellX, cellZ);
+                if (lake != null) {
+                    found = Arrays.copyOf(found, found.length + 1);
+                    found[found.length - 1] = lake;
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Le lac éventuel d'une case de la grille. */
+    private Lake lakeInCell(int cellX, int cellZ) {
+        int hash = Noise.hash(cellX, cellZ, lakeSeed);
+        if ((hash & 0xFFFF) / 65536.0 >= LAKE_CHANCE) {
+            return null;
+        }
+        double jitterX = 0.25 + 0.5 * ((hash >>> 16) & 0xFF) / 255.0;
+        double jitterZ = 0.25 + 0.5 * ((hash >>> 24) & 0xFF) / 255.0;
+        int x = (int) Math.floor((cellX + jitterX) * LAKE_CELL);
+        int z = (int) Math.floor((cellZ + jitterZ) * LAKE_CELL);
+        int hash2 = Noise.hash(cellZ, cellX, lakeSeed + 1);
+        double radius = lerp(LAKE_MIN_RADIUS, LAKE_MAX_RADIUS, (hash2 & 0xFFFF) / 65535.0);
+
+        Column probe = new Column();
+        sample(x, z, probe);
+        if (!lakeAllowed(probe)) {
+            return null;
+        }
+        double center = probe.exactHeight;
+        double lowest = center;
+        int r = (int) radius;
+        int[][] rim = {{r, 0}, {-r, 0}, {0, r}, {0, -r}};
+        for (int[] offset : rim) {
+            sample(x + offset[0], z + offset[1], probe);
+            if (!lakeAllowed(probe) || Math.abs(probe.exactHeight - center) > 5) {
+                return null;
+            }
+            lowest = Math.min(lowest, probe.exactHeight);
+        }
+        return new Lake(x, z, radius, (int) Math.floor(lowest) - 1);
+    }
+
+    private static boolean lakeAllowed(Column column) {
+        return column.biome != Biome.OCEAN && column.biome != Biome.SWAMP && column.biome != Biome.CANYON
+                && column.riverValley == 0
+                && column.exactHeight >= SEA_LEVEL + 4 && column.exactHeight <= 140;
+    }
+
+    /** Creuse la cuvette des lacs proches et aplanit leurs berges au niveau de l'eau. */
+    private void applyLakes(int x, int z, Column column, Lake[] lakes) {
+        for (Lake lake : lakes) {
+            double dx = x - lake.x;
+            double dz = z - lake.z;
+            double limit = lake.radius + LAKE_SHORE;
+            if (Math.abs(dx) > limit + LAKE_WOBBLE || Math.abs(dz) > limit + LAKE_WOBBLE) {
+                continue;
+            }
+            double distance = Math.sqrt(dx * dx + dz * dz) + LAKE_WOBBLE * lakeShape.sample(x / 14.0, z / 14.0);
+            if (distance >= limit) {
+                continue;
+            }
+            double level = lake.waterLevel;
+            if (distance < lake.radius) {
+                // Cuvette
+                double t = Math.max(0, distance) / lake.radius;
+                setHeight(column, level - 1.5 - lake.radius / 8 * (1 - t * t));
+                column.waterLevel = lake.waterLevel;
+            } else {
+                // Berge
+                double shore = smoothstep(limit, lake.radius, distance);
+                if (column.exactHeight < level) {
+                    shore = smoothstep(0, 0.5, shore);
+                }
+                setHeight(column, shore >= 1 ? level : lerp(column.exactHeight, level, shore));
+            }
+        }
+    }
+
+    void column(int x, int z, Column out) {
+        sample(x, z, out);
+    }
+
+    void column(int x, int z, Lake[] lakes, Column out) {
+        sample(x, z, out);
+        applyLakes(x, z, out, lakes);
     }
 }

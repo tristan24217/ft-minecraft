@@ -16,5 +16,9 @@ public enum BlockTexture {
     SWAMP_GRASS_SIDE,
     GRAVEL,
     WATER,
-    ICE
+    ICE,
+    COAL_ORE,
+    IRON_ORE,
+    GOLD_ORE,
+    DIAMOND_ORE
 }

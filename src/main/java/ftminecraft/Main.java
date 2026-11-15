@@ -23,6 +23,8 @@ public final class Main {
         double startZ = 0.5;
         double autoFlySpeed = 0;
         long seed = 42;
+        double startY = Double.NaN;
+
         for (String arg : args) {
             try {
                 if (arg.equals("--screenshot")) {
@@ -34,7 +36,10 @@ public final class Main {
                 } else if (arg.startsWith("--pos=")) {
                     String[] parts = arg.substring("--pos=".length()).split(",");
                     double x = Double.parseDouble(parts[0]);
-                    double z = Double.parseDouble(parts[1]);
+                    double z = Double.parseDouble(parts[parts.length - 1]);
+                    if (parts.length == 3) {
+                        startY = Math.max(-64, Math.min(512, Double.parseDouble(parts[1])));
+                    }
                     if (Math.abs(x) > 1.0e9 || Math.abs(z) > 1.0e9) {
                         throw new IllegalArgumentException("position hors limites");
                     }
@@ -42,6 +47,8 @@ public final class Main {
                     startZ = z;
                 } else if (arg.startsWith("--seed=")) {
                     seed = Long.parseLong(arg.substring("--seed=".length()));
+                } else if (arg.equals("--xray")) {
+                    ftminecraft.client.render.ChunkMesher.xray = true;
                 } else {
                     System.err.println("[ft_minecraft] Option inconnue ignorée : " + arg);
                 }
@@ -51,7 +58,7 @@ public final class Main {
         }
 
         int exitCode = 0;
-        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startZ, autoFlySpeed, seed));
+        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed));
         try {
             game.run();
         } catch (Throwable t) {

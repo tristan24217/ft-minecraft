@@ -39,7 +39,7 @@ public final class Game {
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
 
     /** Options de lancement. */
-    public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startZ,
+    public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
                           double autoFlySpeed, long seed) {}
 
     private final Options options;
@@ -126,6 +126,10 @@ public final class Game {
 
         placeCameraAbove(options.startX(), options.startZ());
         camera.rotate(0f, (float) Math.toRadians(-15));
+
+        if (!Double.isNaN(options.startY())) {
+            camera.position.y = options.startY();
+        }
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace/Maj monter/descendre | Ctrl sprint"
                 + " | B turbo x10 (test) | clic = capturer la souris | flèches = regarder"

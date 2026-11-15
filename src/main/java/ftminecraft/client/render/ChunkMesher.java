@@ -31,10 +31,14 @@ public final class ChunkMesher {
     private static final boolean[] OPAQUE = new boolean[256];
     private static final int[][] TEXTURE_LAYER = new int[256][6];
 
+    private static final boolean[] ORE = new boolean[256];
+    public static volatile boolean xray;
+
     static {
         for (int id = 0; id < Block.count(); id++) {
             Block block = Block.byId(id);
             OPAQUE[id] = block.opaque;
+            ORE[id] = block.isOre();
             for (int face = 0; face < 6; face++) {
                 TEXTURE_LAYER[id][face] = block == Block.AIR ? 0 : block.texture(face).ordinal();
             }
@@ -51,12 +55,13 @@ public final class ChunkMesher {
         count = 0;
         int last = Chunk.SIZE - 1;
         int topY = chunk.topY();
+        boolean oresOnly = xray;
 
         for (int y = 0; y <= topY; y++) {
             for (int z = 0; z < Chunk.SIZE; z++) {
                 for (int x = 0; x < Chunk.SIZE; x++) {
                     int id = chunk.get(x, y, z);
-                    if (id == 0) {
+                    if (id == 0 || (oresOnly && !ORE[id])) {
                         continue;
                     }
                     for (int face = 0; face < 6; face++) {
@@ -80,7 +85,7 @@ public final class ChunkMesher {
                         } else {
                             neighbor = chunk.get(nx, ny, nz);
                         }
-                        if (!OPAQUE[neighbor]) {
+                        if (!OPAQUE[neighbor] || (oresOnly && !ORE[neighbor])) {
                             quad(x, y, z, face, TEXTURE_LAYER[id][face]);
                         }
                     }
