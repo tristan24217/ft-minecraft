@@ -21,20 +21,48 @@ public enum Block {
     COAL_ORE(true, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE),
     IRON_ORE(true, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE),
     GOLD_ORE(true, BlockTexture.GOLD_ORE, BlockTexture.GOLD_ORE, BlockTexture.GOLD_ORE),
-    DIAMOND_ORE(true, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE);
+    DIAMOND_ORE(true, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE, BlockTexture.DIAMOND_ORE),
+    OAK_LOG(true, BlockTexture.LOG_TOP, BlockTexture.OAK_LOG_SIDE, BlockTexture.LOG_TOP),
+    PINE_LOG(true, BlockTexture.LOG_TOP, BlockTexture.PINE_LOG_SIDE, BlockTexture.LOG_TOP),
+    PALM_LOG(true, BlockTexture.LOG_TOP, BlockTexture.PALM_LOG_SIDE, BlockTexture.LOG_TOP),
+    OAK_LEAVES(true, BlockTexture.OAK_LEAVES, BlockTexture.OAK_LEAVES, BlockTexture.OAK_LEAVES),
+    PINE_LEAVES(true, BlockTexture.PINE_LEAVES, BlockTexture.PINE_LEAVES, BlockTexture.PINE_LEAVES),
+    SWAMP_LEAVES(true, BlockTexture.SWAMP_LEAVES, BlockTexture.SWAMP_LEAVES, BlockTexture.SWAMP_LEAVES),
+    PALM_LEAVES(true, BlockTexture.PALM_LEAVES, BlockTexture.PALM_LEAVES, BlockTexture.PALM_LEAVES),
+    CACTUS(true, BlockTexture.CACTUS_TOP, BlockTexture.CACTUS_SIDE, BlockTexture.CACTUS_TOP),
+    TALL_GRASS(BlockTexture.TALL_GRASS),
+    FERN(BlockTexture.FERN),
+    FLOWER_RED(BlockTexture.FLOWER_RED),
+    FLOWER_YELLOW(BlockTexture.FLOWER_YELLOW),
+    FLOWER_BLUE(BlockTexture.FLOWER_BLUE),
+    FLOWER_WHITE(BlockTexture.FLOWER_WHITE),
+    MUSHROOM_RED(BlockTexture.MUSHROOM_RED),
+    MUSHROOM_BROWN(BlockTexture.MUSHROOM_BROWN),
+    DEAD_BUSH(BlockTexture.DEAD_BUSH),
+    REEDS(BlockTexture.REEDS);
 
     private static final Block[] VALUES = values();
 
     public final boolean opaque;
+    public final boolean plant;
     private final BlockTexture top;
     private final BlockTexture side;
     private final BlockTexture bottom;
 
     Block(boolean opaque, BlockTexture top, BlockTexture side, BlockTexture bottom) {
         this.opaque = opaque;
+        this.plant = false;
         this.top = top;
         this.side = side;
         this.bottom = bottom;
+    }
+
+    Block(BlockTexture sprite) {
+        this.opaque = false;
+        this.plant = true;
+        this.top = sprite;
+        this.side = sprite;
+        this.bottom = sprite;
     }
 
     public byte id() {
@@ -58,5 +86,9 @@ public enum Block {
 
     public boolean isOre() {
         return this == COAL_ORE || this == IRON_ORE || this == GOLD_ORE || this == DIAMOND_ORE;
+    }
+
+    public boolean isLeaves() {
+        return this == OAK_LEAVES || this == PINE_LEAVES || this == SWAMP_LEAVES || this == PALM_LEAVES;
     }
 }

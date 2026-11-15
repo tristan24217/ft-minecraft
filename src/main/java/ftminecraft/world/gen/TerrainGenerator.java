@@ -88,6 +88,7 @@ public final class TerrainGenerator {
     private final int lakeSeed;
     private final OreGenerator ores;
     private final CaveCarver caves;
+    private final Vegetation vegetation;
 
     public TerrainGenerator(long seed) {
         this.seed = seed;
@@ -107,6 +108,7 @@ public final class TerrainGenerator {
         lakeSeed = (int) (seed * 31 + 14);
         ores = new OreGenerator(seed * 31 + 15);
         caves = new CaveCarver(seed * 31 + 16, this);
+         vegetation = new Vegetation(seed * 31 + 17, this);
     }
 
     public long seed() {
@@ -157,6 +159,10 @@ public final class TerrainGenerator {
         int baseZ = cz * Chunk.SIZE;
         // Les lacs sont cherchés une fois par chunk
         Lake[] lakes = lakesNear(baseX, baseZ, baseX + Chunk.SIZE - 1, baseZ + Chunk.SIZE - 1);
+        // Ce que la végétation devra savoir de chaque colonne, pour ne pas tout recalculer.
+        int[] heights = new int[Chunk.SIZE * Chunk.SIZE];
+        int[] waters = new int[Chunk.SIZE * Chunk.SIZE];
+        Biome[] biomes = new Biome[Chunk.SIZE * Chunk.SIZE];
         for (int z = 0; z < Chunk.SIZE; z++) {
             for (int x = 0; x < Chunk.SIZE; x++) {
                 int worldX = cx * Chunk.SIZE + x;
@@ -164,10 +170,15 @@ public final class TerrainGenerator {
                 sample(worldX, worldZ, column);
                 applyLakes(worldX, worldZ, column, lakes);
                 fillColumn(chunk, x, z, worldX, worldZ, column);
+                int index = z * Chunk.SIZE + x;
+                heights[index] = column.height;
+                waters[index] = column.waterLevel;
+                biomes[index] = column.biome;
             }
         }
         ores.generate(chunk);
         caves.carve(chunk, lakes);
+        vegetation.decorate(chunk, lakes, heights, waters, biomes);
         return chunk;
     }
 

@@ -13,7 +13,11 @@ uniform float uFogEnd;
 out vec4 fragColor;
 
 void main() {
-    vec3 color = texture(uTextures, vec3(vUv, vLayer)).rgb * vLight;
+    vec4 texel = texture(uTextures, vec3(vUv, vLayer));
+    if (texel.a < 0.4) {
+        discard;
+    }
+    vec3 color = texel.rgb * vLight;
 
     float fog = clamp((length(vViewPos) - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
     fragColor = vec4(mix(color, uFogColor, fog), 1.0);

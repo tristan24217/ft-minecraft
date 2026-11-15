@@ -23,10 +23,14 @@ public final class ChunkMesher {
             {0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1}, // -Y
             {0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1}, // +Z
             {1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0}, // -Z
+            {0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0}, // plante : diagonale d'un coin du bloc au coin opposé
+            {1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0}, // plante : l'autre diagonale
     };
 
     // Deux triangles par quad.
     private static final int[] TRIANGLE_CORNERS = {0, 1, 2, 0, 2, 3};
+    // Les mêmes en sens inverse, pour la face arrière des plantes (visibles des deux côtés).
+    private static final int[] BACK_TRIANGLE_CORNERS = {0, 2, 1, 0, 3, 2};
 
     private static final boolean[] OPAQUE = new boolean[256];
     private static final int[][] TEXTURE_LAYER = new int[256][6];
@@ -34,11 +38,14 @@ public final class ChunkMesher {
     private static final boolean[] ORE = new boolean[256];
     public static volatile boolean xray;
 
+    private static final boolean[] PLANT = new boolean[256];
+
     static {
         for (int id = 0; id < Block.count(); id++) {
             Block block = Block.byId(id);
             OPAQUE[id] = block.opaque;
             ORE[id] = block.isOre();
+            PLANT[id] = block.plant;
             for (int face = 0; face < 6; face++) {
                 TEXTURE_LAYER[id][face] = block == Block.AIR ? 0 : block.texture(face).ordinal();
             }
@@ -64,6 +71,15 @@ public final class ChunkMesher {
                     if (id == 0 || (oresOnly && !ORE[id])) {
                         continue;
                     }
+                    if (PLANT[id]) {
+                        // Deux plans croisés, chacun émis recto et verso.
+                        int layer = TEXTURE_LAYER[id][0];
+                        quad(x, y, z, 6, layer, TRIANGLE_CORNERS);
+                        quad(x, y, z, 6, layer, BACK_TRIANGLE_CORNERS);
+                        quad(x, y, z, 7, layer, TRIANGLE_CORNERS);
+                        quad(x, y, z, 7, layer, BACK_TRIANGLE_CORNERS);
+                        continue;
+                    }
                     for (int face = 0; face < 6; face++) {
                         int nx = x + DX[face];
                         int ny = y + DY[face];
@@ -86,7 +102,7 @@ public final class ChunkMesher {
                             neighbor = chunk.get(nx, ny, nz);
                         }
                         if (!OPAQUE[neighbor] || (oresOnly && !ORE[neighbor])) {
-                            quad(x, y, z, face, TEXTURE_LAYER[id][face]);
+                            quad(x, y, z, face, TEXTURE_LAYER[id][face], TRIANGLE_CORNERS);
                         }
                     }
                 }
@@ -94,12 +110,12 @@ public final class ChunkMesher {
         }
     }
 
-    private void quad(int x, int y, int z, int face, int layer) {
+    private void quad(int x, int y, int z, int face, int layer, int[] triangleCorners) {
         if (count + 6 > vertices.length) {
             vertices = Arrays.copyOf(vertices, vertices.length * 2);
         }
         int[] corners = CORNERS[face];
-        for (int corner : TRIANGLE_CORNERS) {
+        for (int corner : triangleCorners) {
             int vx = x + corners[corner * 3];
             int vy = y + corners[corner * 3 + 1];
             int vz = z + corners[corner * 3 + 2];
