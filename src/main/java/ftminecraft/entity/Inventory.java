@@ -68,4 +68,14 @@ public final class Inventory {
         }
         return text.toString();
     }
+
+    /** Reste-t-il de la place pour ce bloc ? */
+    public boolean hasRoomFor(Block block) {
+        for (int i = 0; i < SIZE; i++) {
+            if (counts[i] == 0 || (counts[i] < MAX_STACK && blocks[i] == block)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

@@ -1,9 +1,11 @@
 package ftminecraft.client;
 
+import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
+import ftminecraft.entity.DroppedItems;
 import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
 import ftminecraft.world.Block;
@@ -61,6 +63,8 @@ public final class Game {
     private final Player.Controls controls = new Player.Controls();
     private OverlayRenderer overlay;
     private final Inventory inventory = new Inventory();
+    private ItemRenderer itemRenderer;
+    private final DroppedItems droppedItems = new DroppedItems();
 
     private boolean screenshotRequested;
     private double lastFps;
@@ -141,6 +145,7 @@ public final class Game {
 
         worldRenderer = new WorldRenderer();
         overlay = new OverlayRenderer();
+        itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
         System.out.println("[ft_minecraft] Graine   : " + generator.seed());
         streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
@@ -163,7 +168,8 @@ public final class Game {
                 + " | G = aller au biome suivant (test)"
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
-                + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran");
+                + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran"
+                + " | A jeter le bloc en main");
     }
 
     /**
@@ -291,9 +297,25 @@ public final class Game {
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
         interact(dt);
+
+        if (input.wasPressed(GLFW_KEY_Q)) {
+            tossHeldBlock();
+        }
+        droppedItems.update(world, player, inventory, dt);
     }
 
-        /** Vise le bloc au centre de l'écran, puis casse (clic gauche) ou pose (clic droit). */
+    /** Jette devant soi un bloc en main. */
+    private void tossHeldBlock() {
+        Block held = inventory.held();
+        if (held == null || !inventory.removeHeld()) {
+            return;
+        }
+        camera.direction(lookDirection);
+        droppedItems.toss(held, camera.position.x, camera.position.y - 0.3, camera.position.z,
+                lookDirection.x, lookDirection.y, lookDirection.z);
+    }
+
+    /** Vise le bloc au centre de l'écran, puis casse (clic gauche) ou pose (clic droit). */
     private void interact(float dt) {
         aim();
         if (!input.isCaptured()) {
@@ -337,7 +359,7 @@ public final class Game {
             return;
         }
         streamer.blockChanged(x, z);
-        inventory.add(block); // Le bloc va directement dans l'inventaire
+        droppedItems.spawnFromBlock(block, x, y, z);
         Block above = Block.byId(world.blockId(x, y + 1, z));
         if (above.plant || above == Block.CACTUS) {
             breakBlock(x, y + 1, z);
@@ -391,6 +413,8 @@ public final class Game {
 
         float aspect = (float) window.width() / window.height();
         worldRenderer.render(camera, aspect, SKY_COLOR, RENDER_DISTANCE);
+        worldRenderer.bindTextures(0);
+        itemRenderer.render(camera, aspect, droppedItems.all());
 
         if (hasTarget) {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
@@ -419,13 +443,13 @@ public final class Game {
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
                         + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
                         + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s | %s"
-                        + " | barre : %s",
+                        + " | %d objets au sol | barre : %s",
                 lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
                 worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
                 player.position.x, player.position.y, player.position.z, currentBiome().label, playerState(),
-                inventory.hotbarSummary());
+                droppedItems.count(), inventory.hotbarSummary());
     }
 
     /** Lit le framebuffer courant et l'enregistre. */
@@ -466,6 +490,7 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown();
+            if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
             if (worldRenderer != null) worldRenderer.delete();
             if (input != null) input.destroy();

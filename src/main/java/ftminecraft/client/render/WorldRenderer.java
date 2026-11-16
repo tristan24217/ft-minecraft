@@ -90,4 +90,9 @@ public final class WorldRenderer {
         textures.delete();
         shader.delete();
     }
+
+    /** Lie le tableau de textures des blocs, pour les autres rendus. */
+    public void bindTextures(int unit) {
+        textures.bind(unit);
+    }
 }
