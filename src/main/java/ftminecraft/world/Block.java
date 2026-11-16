@@ -16,7 +16,7 @@ public enum Block {
     SWAMP_GRASS(true, BlockTexture.SWAMP_GRASS_TOP, BlockTexture.SWAMP_GRASS_SIDE, BlockTexture.DIRT),
     GRAVEL(true, BlockTexture.GRAVEL, BlockTexture.GRAVEL, BlockTexture.GRAVEL),
     // Transparence de l'eau à venir.
-    WATER(true, BlockTexture.WATER, BlockTexture.WATER, BlockTexture.WATER),
+    WATER(false, BlockTexture.WATER, BlockTexture.WATER, BlockTexture.WATER),
     ICE(true, BlockTexture.ICE, BlockTexture.ICE, BlockTexture.ICE),
     COAL_ORE(true, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE, BlockTexture.COAL_ORE),
     IRON_ORE(true, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE, BlockTexture.IRON_ORE),
@@ -90,5 +90,10 @@ public enum Block {
 
     public boolean isLeaves() {
         return this == OAK_LEAVES || this == PINE_LEAVES || this == SWAMP_LEAVES || this == PALM_LEAVES;
+    }
+
+    /** Un bloc solide arrête le joueur. L'eau et les plantes se traversent. */
+    public boolean isSolid() {
+        return this != AIR && this != WATER && !plant;
     }
 }

@@ -27,14 +27,8 @@ public final class Camera {
         pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + deltaPitch));
     }
 
-    /** Déplacement relatif à l'orientation horizontale de la caméra, plus la verticale. */
-    public void move(float forward, float right, float up) {
-        float sin = (float) Math.sin(yaw);
-        float cos = (float) Math.cos(yaw);
-        position.x += forward * sin + right * cos;
-        position.z += -forward * cos + right * sin;
-        position.y += up;
-    }
+    /** Lacet en radians. */
+    public float yaw() { return yaw; }
 
     public Matrix4f viewProjection(float aspect) {
         projection.setPerspective((float) Math.toRadians(fovDegrees), aspect, near, far);
@@ -45,4 +39,8 @@ public final class Camera {
     public float yawDegrees() { return (float) Math.toDegrees(yaw); }
     public float pitchDegrees() { return (float) Math.toDegrees(pitch); }
     public float far() { return far; }
+
+    public void setFov(float degrees) {
+        fovDegrees = degrees;
+    }
 }

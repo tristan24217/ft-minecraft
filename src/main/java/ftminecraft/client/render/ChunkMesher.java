@@ -101,7 +101,7 @@ public final class ChunkMesher {
                         } else {
                             neighbor = chunk.get(nx, ny, nz);
                         }
-                        if (!OPAQUE[neighbor] || (oresOnly && !ORE[neighbor])) {
+                         if ((!OPAQUE[neighbor] && neighbor != id) || (oresOnly && !ORE[neighbor])) {
                             quad(x, y, z, face, TEXTURE_LAYER[id][face], TRIANGLE_CORNERS);
                         }
                     }

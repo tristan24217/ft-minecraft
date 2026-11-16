@@ -3,6 +3,7 @@ package ftminecraft.client;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
+import ftminecraft.entity.Player;
 import ftminecraft.world.World;
 import ftminecraft.world.gen.Biome;
 import ftminecraft.world.gen.TerrainGenerator;
@@ -26,17 +27,13 @@ import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 public final class Game {
 
     private static final String TITLE = "ft_minecraft";
-
-    private static final float FLY_SPEED = 20f;
-    private static final float SPRINT_FACTOR = 2f;
-    private static final float BOOST_FACTOR = 10f;
     private static final float MOUSE_SENSITIVITY = 0.0022f;
     private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
-
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
-
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
+    private static final float BASE_FOV = 70f;
+    private static final float SPRINT_FOV = 80f;
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
@@ -51,10 +48,13 @@ public final class Game {
     private final World world = new World();
     private final Camera camera = new Camera();
     private TerrainGenerator generator;
+    private final Player player = new Player();
+    private final Player.Controls controls = new Player.Controls();
 
     private boolean screenshotRequested;
     private double lastFps;
     private double lastFrameMs;
+    private float fov = BASE_FOV;
 
     public Game(Options options) {
         this.options = options;
@@ -124,35 +124,49 @@ public final class Game {
         System.out.println("[ft_minecraft] Graine   : " + generator.seed());
         streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
 
-        placeCameraAbove(options.startX(), options.startZ());
+        placePlayerOnGround(options.startX(), options.startZ());
+        if (options.autoFlySpeed() > 0) { // le vol automatique traverse tout.
+            player.setFlying(true);
+            player.setNoclip(true);
+            player.position.y += 13;
+        }
         camera.rotate(0f, (float) Math.toRadians(-15));
+        followPlayer();
 
         if (!Double.isNaN(options.startY())) {
             camera.position.y = options.startY();
         }
 
-        System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace/Maj monter/descendre | Ctrl sprint"
-                + " | B turbo x10 (test) | clic = capturer la souris | flèches = regarder"
-                + " | Échap = libérer la souris puis quitter"
+        System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
+                + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol (test)"
+                + " | N traverser les blocs en vol (test) | 1 à 8 = aller au biome le plus proche"
+                + " | clic = capturer la souris | flèches = regarder | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran");
     }
 
-    /** Place la caméra quelques blocs au-dessus du sol en (x, z) */
-    private void placeCameraAbove(double x, double z) {
+    /**
+     * Pose le joueur sur le sol en (x, z). S'il tombe dans un arbre, la physique le fera remonter.
+     */
+    private void placePlayerOnGround(double x, double z) {
         int ground = generator.height((int) Math.floor(x), (int) Math.floor(z));
-        camera.position.set(x, Math.max(ground, TerrainGenerator.SEA_LEVEL) + 14.0, z);
+        player.teleport(x, Math.max(ground, TerrainGenerator.SEA_LEVEL) + 1.0, z);
+    }
+
+    /** La caméra est à la hauteur des yeux du joueur. */
+    private void followPlayer() {
+        camera.position.set(player.position.x, player.eyeY(), player.position.z);
     }
 
     /** Place la caméra au biome demandé le plus proche */
     private void teleportToBiome(Biome biome) {
-        int x = (int) Math.floor(camera.position.x);
-        int z = (int) Math.floor(camera.position.z);
+        int x = (int) Math.floor(player.position.x);
+        int z = (int) Math.floor(player.position.z);
         int[] target = generator.findNearest(biome, x, z);
         if (target == null) {
             System.out.println("[ft_minecraft] Aucun biome « " + biome.label + " » trouvé à proximité");
             return;
         }
-        placeCameraAbove(target[0] + 0.5, target[1] + 0.5);
+        placePlayerOnGround(target[0] + 0.5, target[1] + 0.5);
         System.out.println("[ft_minecraft] Biome ' " + biome.label + " ' en " + target[0] + ", " + target[1]);
     }
 
@@ -220,26 +234,39 @@ public final class Game {
         if (input.isDown(GLFW_KEY_DOWN)) pitch -= KEY_LOOK_SPEED * dt;
         camera.rotate(yaw, pitch);
 
-        // Déplacement avec ZQSD ou WASD.
-        float forward = 0, right = 0, up = 0;
-        if (input.isDown(GLFW_KEY_W)) forward += 1;
-        if (input.isDown(GLFW_KEY_S)) forward -= 1;
-        if (input.isDown(GLFW_KEY_D)) right += 1;
-        if (input.isDown(GLFW_KEY_A)) right -= 1;
-        if (input.isDown(GLFW_KEY_SPACE)) up += 1;
-        if (input.isDown(GLFW_KEY_LEFT_SHIFT)) up -= 1;
-
-        float horizontal = (float) Math.sqrt(forward * forward + right * right);
-        if (horizontal > 1f) {
-            forward /= horizontal;
-            right /= horizontal;
+        if (input.wasPressed(GLFW_KEY_F)) {
+            player.setFlying(!player.isFlying());
+            System.out.println("[ft_minecraft] vol " + (player.isFlying() ? "activé" : "désactivé"));
         }
-        float speed = FLY_SPEED * dt;
-        if (input.isDown(GLFW_KEY_LEFT_CONTROL)) speed *= SPRINT_FACTOR;
-        if (input.isDown(GLFW_KEY_B)) speed *= BOOST_FACTOR;
-        camera.move(forward * speed, right * speed, up * speed);
+        if (input.wasPressed(GLFW_KEY_N)) {
+            player.setNoclip(!player.isNoclip());
+            System.out.println("[ft_minecraft] traversée des blocs en vol "
+                    + (player.isNoclip() ? "activée" : "désactivée"));
+        }
 
-        camera.position.x += options.autoFlySpeed() * dt;
+        // Déplacement avec ZQSD et WASD.
+        controls.forward = (input.isDown(GLFW_KEY_W) ? 1 : 0) - (input.isDown(GLFW_KEY_S) ? 1 : 0);
+        controls.right = (input.isDown(GLFW_KEY_D) ? 1 : 0) - (input.isDown(GLFW_KEY_A) ? 1 : 0);
+        controls.yaw = camera.yaw();
+        controls.jump = input.isDown(GLFW_KEY_SPACE);
+        controls.descend = input.isDown(GLFW_KEY_LEFT_SHIFT);
+        controls.sprint = input.isDown(GLFW_KEY_LEFT_CONTROL);
+        controls.boost = input.isDown(GLFW_KEY_B);
+        player.update(world, controls, dt);
+        boolean sprinting = controls.sprint && (controls.forward != 0 || controls.right != 0);
+        float targetFov = sprinting ? SPRINT_FOV : BASE_FOV;
+        fov += (targetFov - fov) * Math.min(1f, dt * 10f); // transition douce
+        camera.setFov(fov);
+
+        // Vol automatique (option --fly) : avance vers +X quelle que soit la direction du regard.
+        player.position.x += options.autoFlySpeed() * dt;
+        followPlayer();
+    }
+
+    private String playerState() {
+        if (player.isFlying()) return player.isNoclip() ? "vol (traverse les blocs)" : "vol";
+        if (player.isSwimming()) return "nage";
+        return player.isOnGround() ? "au sol" : "en l'air";
     }
 
     private void render() {
@@ -253,10 +280,10 @@ public final class Game {
 
     private void updateTitle() {
         window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
-                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", currentBiome().label,
+                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
+                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", currentBiome().label, playerState(),
                 worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
-                camera.position.x, camera.position.y, camera.position.z,
+                player.position.x, player.position.y, player.position.z,
                 camera.yawDegrees(), camera.pitchDegrees()));
     }
 
@@ -265,12 +292,12 @@ public final class Game {
         return String.format(Locale.ROOT,
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
                         + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
-                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s",
+                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s | %s",
                 lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
                 worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
-                camera.position.x, camera.position.y, camera.position.z, currentBiome().label);
+                player.position.x, player.position.y, player.position.z, currentBiome().label, playerState());
     }
 
     /** Lit le framebuffer courant et l'enregistre. */
