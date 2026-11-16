@@ -96,4 +96,9 @@ public enum Block {
     public boolean isSolid() {
         return this != AIR && this != WATER && !plant;
     }
+
+    /** Changement du nom de la constante vers un nom mieux lisible. */
+    public String displayName() {
+        return name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+    }
 }

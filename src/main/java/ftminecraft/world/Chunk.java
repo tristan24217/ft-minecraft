@@ -13,6 +13,8 @@ public final class Chunk {
     private final byte[] blocks = new byte[SIZE * SIZE * HEIGHT];
     private int topY = -1;
 
+    private int revision; // augmente à chaque modification faite par un joueur
+
     public Chunk(int cx, int cz) {
         this.cx = cx;
         this.cz = cz;
@@ -43,5 +45,13 @@ public final class Chunk {
 
     public long key() {
         return key(cx, cz);
+    }
+
+    public int revision() {
+        return revision;
+    }
+
+    public void markModified() {
+        revision++;
     }
 }

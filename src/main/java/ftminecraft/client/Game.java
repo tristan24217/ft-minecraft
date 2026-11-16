@@ -1,12 +1,19 @@
 package ftminecraft.client;
 
+import ftminecraft.client.render.OverlayRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
+import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
+import ftminecraft.world.Block;
+import ftminecraft.world.Chunk;
+import ftminecraft.world.Raycast;
 import ftminecraft.world.World;
 import ftminecraft.world.gen.Biome;
 import ftminecraft.world.gen.TerrainGenerator;
+
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.lwjgl.Version;
 import org.lwjgl.system.MemoryUtil;
@@ -29,6 +36,8 @@ public final class Game {
     private static final String TITLE = "ft_minecraft";
     private static final float MOUSE_SENSITIVITY = 0.0022f;
     private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
+    private static final double REACH = 5.0;
+    private static final double ACTION_INTERVAL = 0.22;
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
@@ -37,7 +46,7 @@ public final class Game {
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
-                          double autoFlySpeed, long seed) {}
+                          double autoFlySpeed, long seed, float startYaw, float startPitch) {}
 
     private final Options options;
 
@@ -50,11 +59,22 @@ public final class Game {
     private TerrainGenerator generator;
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
+    private OverlayRenderer overlay;
+    private final Inventory inventory = new Inventory();
 
     private boolean screenshotRequested;
     private double lastFps;
     private double lastFrameMs;
     private float fov = BASE_FOV;
+
+    // Bloc visé au centre de l'écran.
+    private final Raycast.Hit target = new Raycast.Hit();
+    private final Vector3d lookDirection = new Vector3d();
+    private boolean hasTarget;
+    private double breakTimer;
+    private double placeTimer;
+    private boolean ignoreClick; // le clic qui capture la souris ne doit pas casser de bloc
+    private int nextBiome;
 
     public Game(Options options) {
         this.options = options;
@@ -120,27 +140,29 @@ public final class Game {
         glFrontFace(GL_CCW);
 
         worldRenderer = new WorldRenderer();
+        overlay = new OverlayRenderer();
         generator = new TerrainGenerator(options.seed());
         System.out.println("[ft_minecraft] Graine   : " + generator.seed());
         streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
 
         placePlayerOnGround(options.startX(), options.startZ());
+        if (!Double.isNaN(options.startY())) {
+            player.position.y = options.startY();
+        }
         if (options.autoFlySpeed() > 0) { // le vol automatique traverse tout.
             player.setFlying(true);
             player.setNoclip(true);
             player.position.y += 13;
         }
-        camera.rotate(0f, (float) Math.toRadians(-15));
+        camera.rotate((float) Math.toRadians(options.startYaw()), (float) Math.toRadians(options.startPitch()));
         followPlayer();
 
-        if (!Double.isNaN(options.startY())) {
-            camera.position.y = options.startY();
-        }
-
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
-                + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol (test)"
-                + " | N traverser les blocs en vol (test) | 1 à 8 = aller au biome le plus proche"
-                + " | clic = capturer la souris | flèches = regarder | Échap = libérer la souris puis quitter"
+                + " | clic gauche casser | clic droit poser | 1 à 9 ou molette = choisir le bloc en main"
+                + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol (test) | N traverser les blocs en vol (test)"
+                + " | G = aller au biome suivant (test)"
+                + " | premier clic = capturer la souris | flèches = regarder"
+                + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran");
     }
 
@@ -201,8 +223,22 @@ public final class Game {
                 window.requestClose();
             }
         }
+        if (input.wasPressed(GLFW_KEY_G)) { // Chaque appui emmène au biome suivant
+            Biome[] biomes = Biome.values();
+            teleportToBiome(biomes[nextBiome]);
+            nextBiome = (nextBiome + 1) % biomes.length;
+        }
+        for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
+            if (input.wasPressed(GLFW_KEY_1 + i)) {
+                inventory.select(i);
+            }
+        }
+        if (input.scrollSteps() != 0) {
+            inventory.select(inventory.selectedSlot() - input.scrollSteps());
+        }
         if (input.leftClicked() && !input.isCaptured()) {
             input.setCaptured(true);
+            ignoreClick = true;
         }
         if (input.wasPressed(GLFW_KEY_V)) {
             window.toggleVsync();
@@ -216,13 +252,6 @@ public final class Game {
         }
         if (input.wasPressed(GLFW_KEY_F2)) {
             screenshotRequested = true;
-        }
-        // Un biome par chiffre sur le clavier.
-        Biome[] biomes = Biome.values();
-        for (int i = 0; i < biomes.length; i++) {
-            if (input.wasPressed(GLFW_KEY_1 + i)) {
-                teleportToBiome(biomes[i]);
-            }
         }
 
         // Capture de la souris ou flèches du clavier en secours.
@@ -261,6 +290,92 @@ public final class Game {
         // Vol automatique (option --fly) : avance vers +X quelle que soit la direction du regard.
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
+        interact(dt);
+    }
+
+        /** Vise le bloc au centre de l'écran, puis casse (clic gauche) ou pose (clic droit). */
+    private void interact(float dt) {
+        aim();
+        if (!input.isCaptured()) {
+            return;
+        }
+        // Bouton relâché : la prochaine pression agit tout de suite. Maintenu : une action tous les ACTION_INTERVAL.
+        if (!input.isLeftDown()) {
+            ignoreClick = false;
+            breakTimer = 0;
+        }
+        if (!input.isRightDown()) {
+            placeTimer = 0;
+        }
+        breakTimer -= dt;
+        placeTimer -= dt;
+
+        boolean acted = false;
+        if (hasTarget && input.isLeftDown() && !ignoreClick && breakTimer <= 0) {
+            breakBlock(target.x, target.y, target.z);
+            breakTimer = ACTION_INTERVAL;
+            acted = true;
+        } else if (hasTarget && input.isRightDown() && placeTimer <= 0) {
+            placeBlock();
+            placeTimer = ACTION_INTERVAL;
+            acted = true;
+        }
+        if (acted) {
+            aim(); // le monde vient de changer : le bloc visé n'est plus le même
+        }
+    }
+
+    private void aim() {
+        camera.direction(lookDirection);
+        hasTarget = Raycast.cast(world, camera.position.x, camera.position.y, camera.position.z,
+                lookDirection.x, lookDirection.y, lookDirection.z, REACH, target);
+    }
+
+    private void breakBlock(int x, int y, int z) {
+        Block block = Block.byId(world.blockId(x, y, z));
+        if (block == Block.AIR || !world.setBlock(x, y, z, Block.AIR)) {
+            return;
+        }
+        streamer.blockChanged(x, z);
+        inventory.add(block); // Le bloc va directement dans l'inventaire
+        Block above = Block.byId(world.blockId(x, y + 1, z));
+        if (above.plant || above == Block.CACTUS) {
+            breakBlock(x, y + 1, z);
+        }
+    }
+
+    private void placeBlock() {
+        Block held = inventory.held();
+        if (held == null) {
+            return;
+        }
+        int x = target.x + target.faceX;
+        int y = target.y + target.faceY;
+        int z = target.z + target.faceZ;
+        if (Block.byId(world.blockId(target.x, target.y, target.z)).plant) {
+            x = target.x;
+            y = target.y;
+            z = target.z;
+        } else if (target.faceX == 0 && target.faceY == 0 && target.faceZ == 0) {
+            return;
+        }
+        if (y < 1 || y > Chunk.HEIGHT - 2) {
+            return;
+        }
+        Block current = Block.byId(world.blockId(x, y, z));
+        if (current != Block.AIR && current != Block.WATER && !current.plant) {
+            return; // la place est prise
+        }
+        if (held.isSolid() && player.intersectsBlock(x, y, z)) {
+            return; // on ne peut pas poser de bloc sur soi-même
+        }
+        if (held.plant && !Block.byId(world.blockId(x, y - 1, z)).isSolid()) {
+            return; // une plante a besoin d'un sol
+        }
+        if (world.setBlock(x, y, z, held)) {
+            inventory.removeHeld();
+            streamer.blockChanged(x, z);
+        }
     }
 
     private String playerState() {
@@ -276,12 +391,23 @@ public final class Game {
 
         float aspect = (float) window.width() / window.height();
         worldRenderer.render(camera, aspect, SKY_COLOR, RENDER_DISTANCE);
+
+        if (hasTarget) {
+            overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
+        }
+        overlay.drawCrosshair(window.width(), window.height());
+    }
+
+    private String heldText() {
+        Block held = inventory.held();
+        int slot = inventory.selectedSlot();
+        return "main " + (slot + 1) + " : " + (held == null ? "vide" : held.displayName() + " x" + inventory.count(slot));
     }
 
     private void updateTitle() {
         window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
-                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", currentBiome().label, playerState(),
+                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
+                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", heldText(), currentBiome().label, playerState(),
                 worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
                 player.position.x, player.position.y, player.position.z,
                 camera.yawDegrees(), camera.pitchDegrees()));
@@ -292,12 +418,14 @@ public final class Game {
         return String.format(Locale.ROOT,
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
                         + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
-                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s | %s",
+                        + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s | %s"
+                        + " | barre : %s",
                 lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
                 worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
-                player.position.x, player.position.y, player.position.z, currentBiome().label, playerState());
+                player.position.x, player.position.y, player.position.z, currentBiome().label, playerState(),
+                inventory.hotbarSummary());
     }
 
     /** Lit le framebuffer courant et l'enregistre. */
@@ -338,6 +466,7 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown();
+            if (overlay != null) overlay.delete();
             if (worldRenderer != null) worldRenderer.delete();
             if (input != null) input.destroy();
         } catch (Throwable t) {

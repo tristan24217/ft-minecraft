@@ -13,6 +13,10 @@ public final class Input {
     private boolean hasLastPos;
     private boolean captured;
     private boolean leftClicked;
+    private boolean rightClicked;
+    private boolean leftDown;
+    private boolean rightDown;
+    private double scroll;
 
     public Input(long window) {
         this.window = window;
@@ -40,14 +44,23 @@ public final class Input {
         });
 
         glfwSetMouseButtonCallback(window, (win, button, action, mods) -> {
-            if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
-                leftClicked = true;
+            boolean press = action == GLFW_PRESS;
+            if (button == GLFW_MOUSE_BUTTON_LEFT) {
+                leftDown = press;
+                leftClicked |= press;
+            } else if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+                rightDown = press;
+                rightClicked |= press;
             }
         });
+
+        glfwSetScrollCallback(window, (win, dx, dy) -> scroll += dy);
 
         glfwSetWindowFocusCallback(window, (win, focused) -> {
             if (!focused) {
                 java.util.Arrays.fill(down, false);
+                leftDown = false;
+                rightDown = false;
             }
         });
     }
@@ -57,6 +70,14 @@ public final class Input {
     public boolean wasPressed(int key) { return pressed[key]; }
 
     public boolean leftClicked() { return leftClicked; }
+    public boolean rightClicked() { return rightClicked; }
+
+    /** Bouton maintenu. */
+    public boolean isLeftDown() { return leftDown; }
+    public boolean isRightDown() { return rightDown; }
+
+    /** Crans de molette depuis la dernière image. */
+    public int scrollSteps() { return (int) Math.signum(scroll) * (int) Math.ceil(Math.abs(scroll)); }
 
     public float mouseDeltaX() { return captured ? (float) deltaX : 0f; }
     public float mouseDeltaY() { return captured ? (float) deltaY : 0f; }
@@ -82,12 +103,15 @@ public final class Input {
         deltaX = 0;
         deltaY = 0;
         leftClicked = false;
+        rightClicked = false;
+        scroll = 0;
     }
 
     public void destroy() {
         glfwSetKeyCallback(window, null);
         glfwSetCursorPosCallback(window, null);
         glfwSetMouseButtonCallback(window, null);
+        glfwSetScrollCallback(window, null);
         glfwSetWindowFocusCallback(window, null);
     }
 }

@@ -33,4 +33,20 @@ public final class World {
         Chunk chunk = chunk(x >> Chunk.SIZE_BITS, z >> Chunk.SIZE_BITS);
         return chunk == null ? 0 : chunk.get(x & (Chunk.SIZE - 1), y, z & (Chunk.SIZE - 1));
     }
+
+    /**
+     * Change un bloc en coordonnées monde.
+     */
+    public boolean setBlock(int x, int y, int z, Block block) {
+        if (y < 0 || y >= Chunk.HEIGHT) {
+            return false;
+        }
+        Chunk chunk = chunk(x >> Chunk.SIZE_BITS, z >> Chunk.SIZE_BITS);
+        if (chunk == null) {
+            return false;
+        }
+        chunk.set(x & (Chunk.SIZE - 1), y, z & (Chunk.SIZE - 1), block);
+        chunk.markModified();
+        return true;
+    }
 }

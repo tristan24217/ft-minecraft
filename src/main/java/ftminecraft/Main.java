@@ -24,6 +24,8 @@ public final class Main {
         double autoFlySpeed = 0;
         long seed = 42;
         double startY = Double.NaN;
+        float startYaw = 0;
+        float startPitch = -15;
 
         for (String arg : args) {
             try {
@@ -49,6 +51,14 @@ public final class Main {
                     seed = Long.parseLong(arg.substring("--seed=".length()));
                 } else if (arg.equals("--xray")) {
                     ftminecraft.client.render.ChunkMesher.xray = true;
+                } else if (arg.startsWith("--look=")) {
+                    String[] parts = arg.substring("--look=".length()).split(",");
+                    startYaw = Float.parseFloat(parts[0]);
+                    startPitch = Float.parseFloat(parts[1]);
+                } else if (arg.startsWith("--look=")) {
+                    String[] parts = arg.substring("--look=".length()).split(",");
+                    startYaw = Float.parseFloat(parts[0]);
+                    startPitch = Float.parseFloat(parts[1]);
                 } else {
                     System.err.println("[ft_minecraft] Option inconnue ignorée : " + arg);
                 }
@@ -58,7 +68,8 @@ public final class Main {
         }
 
         int exitCode = 0;
-        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed));
+        Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed,
+                startYaw, startPitch));
         try {
             game.run();
         } catch (Throwable t) {

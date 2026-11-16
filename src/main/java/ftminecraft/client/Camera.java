@@ -43,4 +43,10 @@ public final class Camera {
     public void setFov(float degrees) {
         fovDegrees = degrees;
     }
+
+    /** Direction du regard. */
+    public Vector3d direction(Vector3d out) {
+        double cosPitch = Math.cos(pitch);
+        return out.set(Math.sin(yaw) * cosPitch, Math.sin(pitch), -Math.cos(yaw) * cosPitch);
+    }
 }

@@ -274,4 +274,11 @@ public final class Player {
     private static boolean isWater(World world, int x, int y, int z) {
         return world.blockId(x, y, z) == Block.WATER.ordinal();
     }
+
+    /* Le corps du joueur occupe-t-il une partie du bloc ? */
+    public boolean intersectsBlock(int x, int y, int z) {
+        return position.x + HALF_WIDTH > x && position.x - HALF_WIDTH < x + 1
+                && position.y + HEIGHT > y && position.y < y + 1
+                && position.z + HALF_WIDTH > z && position.z - HALF_WIDTH < z + 1;
+    }
 }

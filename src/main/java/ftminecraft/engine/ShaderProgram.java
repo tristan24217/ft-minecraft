@@ -10,9 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.lwjgl.opengl.GL11.GL_TRUE;
 import static org.lwjgl.opengl.GL20.*;
 
-/** Programme GLSL (vertex + fragment) chargé depuis les ressources du jar. */
+/** Vertex et Fragment GLSL chargés depuis les ressources du jar. */
 public final class ShaderProgram {
 
     private final int id;
@@ -81,6 +82,10 @@ public final class ShaderProgram {
 
     public void setVec3(String name, float x, float y, float z) {
         glUniform3f(location(name), x, y, z);
+    }
+
+    public void setVec4(String name, float x, float y, float z, float w) {
+        glUniform4f(location(name), x, y, z, w);
     }
 
     public void setFloat(String name, float value) {

@@ -23,7 +23,7 @@ public final class ChunkStreamer {
     /** Temps maximal passé par image à envoyer des maillages au GPU. */
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
 
-    private record MeshResult(Chunk chunk, int[] vertices, int vertexCount) {}
+    private record MeshResult(Chunk chunk, int revision, int[] vertices, int vertexCount) {}
 
     private final World world;
     private final TerrainGenerator generator;
@@ -145,7 +145,13 @@ public final class ChunkStreamer {
             Chunk chunk = result.chunk();
             meshing.remove(chunk.key());
             // On ignore le résultat si le chunk a été déchargé entre-temps.
-            if (world.chunk(chunk.cx, chunk.cz) == chunk) {
+            if (world.chunk(chunk.cx, chunk.cz) != chunk) {
+                // Le chunk a été déchargé entre temps.
+            }
+            else if (result.revision() != chunk.revision()) {
+                // Le chunk, ou le bord d'un voisin, a changé pendant le maillage, il sera refait.
+                workLeft = true;
+            } else {
                 long start = System.nanoTime();
                 renderer.setMesh(chunk, result.vertices(), result.vertexCount());
                 uploadNanos += System.nanoTime() - start;
@@ -204,17 +210,42 @@ public final class ChunkStreamer {
     }
 
     private void submitMeshing(Chunk chunk, Chunk xPos, Chunk xNeg, Chunk zPos, Chunk zNeg) {
+        int revision = chunk.revision();
         workers.execute(() -> {
             try {
                 ChunkMesher mesher = meshers.get();
                 mesher.build(chunk, xPos, xNeg, zPos, zNeg);
                 int[] vertices = Arrays.copyOf(mesher.vertices(), mesher.vertexCount());
-                meshedResults.add(new MeshResult(chunk, vertices, vertices.length));
+                meshedResults.add(new MeshResult(chunk, revision, vertices, vertices.length));
             } catch (Throwable t) {
                 System.err.println("[ft_minecraft] Maillage du chunk " + chunk.cx + "," + chunk.cz
                         + " impossible : " + t);
             }
         });
+    }
+
+    /**
+     * Remaillage du chunk après la modification d'un bloc.
+     */
+    public void blockChanged(int x, int z) {
+        int cx = x >> Chunk.SIZE_BITS;
+        int cz = z >> Chunk.SIZE_BITS;
+        int localX = x & (Chunk.SIZE - 1);
+        int localZ = z & (Chunk.SIZE - 1);
+        invalidate(cx, cz);
+        if (localX == 0) invalidate(cx - 1, cz);
+        if (localX == Chunk.SIZE - 1) invalidate(cx + 1, cz);
+        if (localZ == 0) invalidate(cx, cz - 1);
+        if (localZ == Chunk.SIZE - 1) invalidate(cx, cz + 1);
+        workLeft = true;
+    }
+
+    private void invalidate(int cx, int cz) {
+        Chunk chunk = world.chunk(cx, cz);
+        if (chunk != null) {
+            chunk.markModified();
+            meshed.remove(chunk.key());
+        }
     }
 
     public int loadedChunks() { return world.size(); }
