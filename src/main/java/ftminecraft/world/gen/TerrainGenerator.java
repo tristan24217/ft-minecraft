@@ -16,7 +16,7 @@ import java.util.Arrays;
 public final class TerrainGenerator {
     
     public static final int SEA_LEVEL = 64;
-    private static final int MAX_HEIGHT = 256;
+    private static final int MAX_HEIGHT = 250;
 
     private static final double CLIMATE_SCALE = 1.0 / 950.0;
     private static final double CONTINENT_SCALE = 1.0 / 1500.0;
@@ -194,7 +194,7 @@ public final class TerrainGenerator {
             for (int y = h + 1; y < water; y++) {
                 chunk.set(x, y, z, Block.WATER);
             }
-            chunk.set(x, SEA_LEVEL, z, biome == Biome.TUNDRA ? Block.ICE : Block.WATER);
+            chunk.set(x, water, z, biome == Biome.TUNDRA ? Block.ICE : Block.WATER);
         }
     }
 

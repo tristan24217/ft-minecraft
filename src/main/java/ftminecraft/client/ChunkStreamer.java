@@ -210,6 +210,7 @@ public final class ChunkStreamer {
                 generated.add(chunk);
             } catch (Throwable t) {
                 System.err.println("[ft_minecraft] Génération du chunk " + cx + "," + cz + " impossible : " + t);
+                t.printStackTrace();
             }
         });
     }
