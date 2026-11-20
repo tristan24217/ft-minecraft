@@ -4,6 +4,7 @@ import ftminecraft.client.render.ChunkMesher;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.world.Chunk;
 import ftminecraft.world.World;
+import ftminecraft.world.WorldEdits;
 import ftminecraft.world.gen.TerrainGenerator;
 
 import java.util.Arrays;
@@ -27,6 +28,7 @@ public final class ChunkStreamer {
 
     private final World world;
     private final TerrainGenerator generator;
+    private final WorldEdits edits;
     private final WorldRenderer renderer;
 
     private final int renderRadius; // chunks affichés
@@ -50,9 +52,10 @@ public final class ChunkStreamer {
     private int centerZ = Integer.MIN_VALUE;
     private boolean workLeft = true;
 
-    public ChunkStreamer(World world, TerrainGenerator generator, WorldRenderer renderer, int renderDistanceBlocks) {
+    public ChunkStreamer(World world, TerrainGenerator generator, WorldEdits edits, WorldRenderer renderer, int renderDistanceBlocks) {
         this.world = world;
         this.generator = generator;
+        this.edits = edits;
         this.renderer = renderer;
 
         renderRadius = (renderDistanceBlocks + Chunk.SIZE - 1) / Chunk.SIZE + 1;
@@ -202,7 +205,9 @@ public final class ChunkStreamer {
     private void submitGeneration(int cx, int cz) {
         workers.execute(() -> {
             try {
-                generated.add(generator.generate(cx, cz));
+                Chunk chunk = generator.generate(cx, cz);
+                edits.applyTo(chunk); // Les modifications sont par dessus le terrain
+                generated.add(chunk);
             } catch (Throwable t) {
                 System.err.println("[ft_minecraft] Génération du chunk " + cx + "," + cz + " impossible : " + t);
             }

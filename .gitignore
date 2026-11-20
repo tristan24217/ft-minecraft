@@ -1,6 +1,7 @@
 target/
 screenshots/
-*.log
+saves/
 .idea/
 .vscode/
 *.iml
+*.log

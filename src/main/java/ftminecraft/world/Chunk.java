@@ -20,7 +20,8 @@ public final class Chunk {
         this.cz = cz;
     }
 
-    private static int index(int x, int y, int z) {
+    /** Position d'un bloc dans le tableau du chunk. */
+    public static int index(int x, int y, int z) {
         return (y << 8) | (z << 4) | x;
     }
 
@@ -29,7 +30,12 @@ public final class Chunk {
     }
 
     public void set(int x, int y, int z, Block block) {
-        blocks[index(x, y, z)] = block.id();
+        setByIndex(index(x, y, z), block);
+    }
+
+    public void setByIndex(int index, Block block) {
+        blocks[index] = block.id();
+        int y = index >> 8;
         if (block != Block.AIR && y > topY) {
             topY = y;
         }

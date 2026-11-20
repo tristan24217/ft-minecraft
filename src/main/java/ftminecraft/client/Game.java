@@ -12,6 +12,7 @@ import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
 import ftminecraft.world.Raycast;
 import ftminecraft.world.World;
+import ftminecraft.world.WorldEdits;
 import ftminecraft.world.gen.Biome;
 import ftminecraft.world.gen.TerrainGenerator;
 
@@ -24,6 +25,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -40,6 +42,7 @@ public final class Game {
     private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
     private static final double REACH = 5.0;
     private static final double ACTION_INTERVAL = 0.22;
+    private static final double AUTOSAVE_INTERVAL = 10.0;
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
@@ -59,6 +62,8 @@ public final class Game {
     private final World world = new World();
     private final Camera camera = new Camera();
     private TerrainGenerator generator;
+    private WorldEdits edits;
+    private double autosaveTimer;
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
     private OverlayRenderer overlay;
@@ -147,8 +152,9 @@ public final class Game {
         overlay = new OverlayRenderer();
         itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
-        System.out.println("[ft_minecraft] Graine   : " + generator.seed());
-        streamer = new ChunkStreamer(world, generator, worldRenderer, RENDER_DISTANCE);
+        edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
+        System.out.println("[ft_minecraft] Sauvegarde : " + edits.directory().toAbsolutePath());
+        streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
 
         placePlayerOnGround(options.startX(), options.startZ());
         if (!Double.isNaN(options.startY())) {
@@ -302,6 +308,22 @@ public final class Game {
             tossHeldBlock();
         }
         droppedItems.update(world, player, inventory, dt);
+
+        autosaveTimer += dt;
+        if (autosaveTimer >= AUTOSAVE_INTERVAL) {
+            autosaveTimer = 0;
+            edits.saveDirty();
+        }
+    }
+
+    /** Enregistrement de la modification. */
+    private boolean changeBlock(int x, int y, int z, Block block) {
+        if (!world.setBlock(x, y, z, block)) {
+            return false;
+        }
+        edits.record(x, y, z, block);
+        streamer.blockChanged(x, z);
+        return true;
     }
 
     /** Jette devant soi un bloc en main. */
@@ -355,10 +377,9 @@ public final class Game {
 
     private void breakBlock(int x, int y, int z) {
         Block block = Block.byId(world.blockId(x, y, z));
-        if (block == Block.AIR || !world.setBlock(x, y, z, Block.AIR)) {
+        if (block == Block.AIR || !changeBlock(x, y, z, Block.AIR)) {
             return;
         }
-        streamer.blockChanged(x, z);
         droppedItems.spawnFromBlock(block, x, y, z);
         Block above = Block.byId(world.blockId(x, y + 1, z));
         if (above.plant || above == Block.CACTUS) {
@@ -397,6 +418,9 @@ public final class Game {
         if (world.setBlock(x, y, z, held)) {
             inventory.removeHeld();
             streamer.blockChanged(x, z);
+        }
+        if (changeBlock(x, y, z, held)) {
+            inventory.removeHeld();
         }
     }
 
@@ -490,6 +514,9 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown();
+            if (edits != null) {
+                System.out.println("[ft_minecraft] " + edits.saveDirty() + " chunk(s) modifié(s) sauvegardé(s)");
+            }
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
             if (worldRenderer != null) worldRenderer.delete();

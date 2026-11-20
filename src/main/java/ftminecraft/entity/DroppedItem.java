@@ -95,7 +95,7 @@ public final class DroppedItem {
     private void moveZ(World world, double distance) {
         position.z += distance;
         if (distance != 0 && collides(world)) {
-            position.x = distance > 0
+            position.z = distance > 0
                     ? Math.floor(position.z + HALF) - HALF - EPSILON
                     : Math.floor(position.z - HALF) + 1 + HALF + EPSILON;
             velocity.z = 0;

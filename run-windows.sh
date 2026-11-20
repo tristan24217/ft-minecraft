@@ -11,10 +11,10 @@ fi
 mvn -q -DskipTests package
 
 # Copie le jar côté Windows.
-WIN_TEMP="$(cd /mnt/c && cmd.exe /c "echo %TEMP%" 2>/dev/null | tr -d '\r')"
-DEST="$(wslpath -u "$WIN_TEMP")/ft_minecraft"
+WIN_DATA="$(cd /mnt/c && cmd.exe /c "echo %LOCALAPPDATA%" 2>/dev/null | tr -d '\r')"
+DEST="$(wslpath -u "$WIN_DATA")/ft_minecraft"
 mkdir -p "$DEST"
 cp target/ft_minecraft.jar "$DEST/"
 cd "$DEST"
-echo "[run-windows] Lancement depuis $WIN_TEMP\\ft_minecraft (les captures d'écran iront là)"
+echo "[run-windows] Lancement depuis $WIN_DATA\\ft_minecraft (captures d'écran et sauvegardes)"
 exec java.exe -jar ft_minecraft.jar "$@"
