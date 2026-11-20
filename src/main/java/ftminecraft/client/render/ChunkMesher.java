@@ -39,8 +39,13 @@ public final class ChunkMesher {
     public static volatile boolean xray;
 
     private static final boolean[] PLANT = new boolean[256];
+    private static final int WATER = Block.WATER.ordinal();
+    private static final int LOWERED = 1 << 31;
 
     static {
+        if (ftminecraft.world.BlockTexture.values().length > 128) {
+            throw new IllegalStateException("plus de 128 textures : la couche ne tient plus sur 7 bits");
+        }
         for (int id = 0; id < Block.count(); id++) {
             Block block = Block.byId(id);
             OPAQUE[id] = block.opaque;
@@ -54,12 +59,16 @@ public final class ChunkMesher {
 
     private int[] vertices = new int[1 << 16];
     private int count;
+    private int[] water = new int[1 << 12];
+    private int waterCount;
+    private int opaqueCount;
 
     /**
      * Reconstruit le maillage du chunk.
      */
     public void build(Chunk chunk, Chunk xPos, Chunk xNeg, Chunk zPos, Chunk zNeg) {
         count = 0;
+        waterCount = 0;
         int last = Chunk.SIZE - 1;
         int topY = chunk.topY();
         boolean oresOnly = xray;
@@ -79,6 +88,11 @@ public final class ChunkMesher {
                         quad(x, y, z, 7, layer, TRIANGLE_CORNERS);
                         quad(x, y, z, 7, layer, BACK_TRIANGLE_CORNERS);
                         continue;
+                    }
+                    boolean lowered = false;
+                    if (id == WATER) {
+                        int above = y + 1 < Chunk.HEIGHT ? chunk.get(x, y + 1, z) : 0;
+                        lowered = above != WATER && !OPAQUE[above];
                     }
                     for (int face = 0; face < 6; face++) {
                         int nx = x + DX[face];
@@ -101,12 +115,38 @@ public final class ChunkMesher {
                         } else {
                             neighbor = chunk.get(nx, ny, nz);
                         }
-                         if ((!OPAQUE[neighbor] && neighbor != id) || (oresOnly && !ORE[neighbor])) {
-                            quad(x, y, z, face, TEXTURE_LAYER[id][face], TRIANGLE_CORNERS);
+                        if ((!OPAQUE[neighbor] && neighbor != id) || (oresOnly && !ORE[neighbor])) {
+                            if (id == WATER) {
+                                waterQuad(x, y, z, face, TEXTURE_LAYER[id][face], lowered);
+                            } else {
+                                quad(x, y, z, face, TEXTURE_LAYER[id][face], TRIANGLE_CORNERS);
+                            }
                         }
                     }
                 }
             }
+        }
+
+        opaqueCount = count;
+        if (count + waterCount > vertices.length) {
+            vertices = Arrays.copyOf(vertices, count + waterCount);
+        }
+        System.arraycopy(water, 0, vertices, count, waterCount);
+        count += waterCount;
+    }
+
+    private void waterQuad(int x, int y, int z, int face, int layer, boolean lowered) {
+        if (waterCount + 6 > water.length) {
+            water = Arrays.copyOf(water, water.length * 2);
+        }
+        int[] corners = CORNERS[face];
+        for (int corner : TRIANGLE_CORNERS) {
+            int cy = corners[corner * 3 + 1];
+            int vx = x + corners[corner * 3];
+            int vz = z + corners[corner * 3 + 2];
+            int flag = lowered && cy == 1 ? LOWERED : 0; 
+            water[waterCount++] = vx | ((y + cy) << 5) | (vz << 14) | (face << 19) | (corner << 22)
+                    | (layer << 24) | flag;
         }
     }
 
@@ -125,4 +165,5 @@ public final class ChunkMesher {
 
     public int[] vertices() { return vertices; }
     public int vertexCount() { return count; }
+    public int opaqueCount() { return opaqueCount; }
 }

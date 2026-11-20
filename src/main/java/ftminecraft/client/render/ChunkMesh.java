@@ -20,12 +20,16 @@ public final class ChunkMesh {
     private final int vao;
     private final int vbo;
     private final int vertexCount;
+    private final int opaqueCount;
 
-    public ChunkMesh(int cx, int cz, int maxY, int[] vertices, int vertexCount) {
+    float sortDistance;
+
+    public ChunkMesh(int cx, int cz, int maxY, int[] vertices, int vertexCount, int opaqueCount) {
         this.cx = cx;
         this.cz = cz;
-        this.vertexCount = vertexCount;
         this.maxY = maxY;
+        this.vertexCount = vertexCount;
+        this.opaqueCount = opaqueCount;
 
         vao = glGenVertexArrays();
         vbo = glGenBuffers();
@@ -46,10 +50,20 @@ public final class ChunkMesh {
     }
 
     public int triangleCount() { return vertexCount / 3; }
+    public boolean hasWater() { return vertexCount > opaqueCount; }
 
-    public void draw() {
-        glBindVertexArray(vao);
-        glDrawArrays(GL_TRIANGLES, 0, vertexCount);
+    public void drawOpaque() {
+        if (opaqueCount > 0) {
+            glBindVertexArray(vao);
+            glDrawArrays(GL_TRIANGLES, 0, opaqueCount);
+        }
+    }
+
+    public void drawWater() {
+        if (hasWater()) {
+            glBindVertexArray(vao);
+            glDrawArrays(GL_TRIANGLES, opaqueCount, vertexCount - opaqueCount);
+        }
     }
 
     public void delete() {

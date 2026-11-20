@@ -23,7 +23,8 @@ void main() {
 
     vec2 uv = UVS[corner];
     vUv = vec2(uv.x, 1.0 - uv.y);
-    vLayer = float(d >> 24);
+    vLayer = float((d >> 24) & 127u);
+    local.y -= float(d >> 31) * 0.125;
     vLight = FACE_LIGHT[face];
 
     vViewPos = local + uChunkOffset;

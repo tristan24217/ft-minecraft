@@ -9,6 +9,7 @@ uniform sampler2DArray uTextures;
 uniform vec3 uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
+uniform float uAlpha;
 
 out vec4 fragColor;
 
@@ -20,5 +21,5 @@ void main() {
     vec3 color = texel.rgb * vLight;
 
     float fog = clamp((length(vViewPos) - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
-    fragColor = vec4(mix(color, uFogColor, fog), 1.0);
+    fragColor = vec4(mix(color, uFogColor, fog), uAlpha);
 }

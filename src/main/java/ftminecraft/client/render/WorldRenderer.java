@@ -6,27 +6,36 @@ import ftminecraft.world.Chunk;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
+import static org.lwjgl.opengl.GL11.*;
 
 /** Possède les maillages des chunks sur le GPU et les dessine. */
 public final class WorldRenderer {
 
     private static final float CHUNK_HALF_DIAGONAL = Chunk.SIZE * 0.7072f;
+    private static final float WATER_ALPHA = 0.72f;
 
     private final ShaderProgram shader = new ShaderProgram("/shaders/chunk.vert", "/shaders/chunk.frag");
     private final BlockTextureArray textures = new BlockTextureArray();
     private final Map<Long, ChunkMesh> meshes = new HashMap<>();
     private final Frustum frustum = new Frustum();
+    private final Matrix4f viewProjection = new Matrix4f();
+    private final List<ChunkMesh> visibleWater = new ArrayList<>();
+    private static final Comparator<ChunkMesh> FARTHEST_FIRST = (a, b) -> Float.compare(b.sortDistance, a.sortDistance);
 
     private int drawnChunks;
     private long drawnTriangles;
 
     /** Installe le maillage d'un chunk. */
-    public void setMesh(Chunk chunk, int[] vertices, int vertexCount) {
+    public void setMesh(Chunk chunk, int[] vertices, int vertexCount, int opaqueCount) {
         removeMesh(chunk.key());
         if (vertexCount > 0) {
-            meshes.put(chunk.key(), new ChunkMesh(chunk.cx, chunk.cz, chunk.topY(), vertices, vertexCount));
+            meshes.put(chunk.key(), new ChunkMesh(chunk.cx, chunk.cz, chunk.topY(), vertices, vertexCount, opaqueCount));
         }
     }
 
@@ -37,22 +46,16 @@ public final class WorldRenderer {
         }
     }
 
-    /**
-     * Dessine les chunks situés à moins de renderDistance blocs et dans le champ de la caméra.
-     */
-    public void render(Camera camera, float aspect, Vector3f fogColor, float renderDistance) {
-        Matrix4f viewProjection = camera.viewProjection(aspect);
+    public void renderOpaque(Camera camera, float aspect, Vector3f fogColor, float fogStart, float fogEnd,
+                             float renderDistance) {
+        viewProjection.set(camera.viewProjection(aspect));
         frustum.set(viewProjection);
+        bindShader(fogColor, fogStart, fogEnd);
+        shader.setFloat("uAlpha", 1f);
 
-        shader.bind();
-        shader.setMat4("uViewProjection", viewProjection);
-        shader.setVec3("uFogColor", fogColor);
-        shader.setFloat("uFogStart", renderDistance * 0.65f);
-        shader.setFloat("uFogEnd", renderDistance);
-        textures.bind(0);
-
-        drawnChunks = 0;
+        drawnChunks = 1;
         drawnTriangles = 0;
+        visibleWater.clear();
         float maxDistance = renderDistance + CHUNK_HALF_DIAGONAL;
         float maxDistanceSquared = maxDistance * maxDistance;
 
@@ -63,7 +66,8 @@ public final class WorldRenderer {
 
             float centerX = x + Chunk.SIZE * 0.5f;
             float centerZ = z + Chunk.SIZE * 0.5f;
-            if (centerX * centerX + centerZ * centerZ > maxDistanceSquared) {
+            float distanceSquared = centerX * centerX + centerZ * centerZ;
+            if (distanceSquared > maxDistanceSquared) {
                 continue; // trop loin
             }
             if (!frustum.intersectsBox(x, y, z, x + Chunk.SIZE, y + mesh.maxY + 1, z + Chunk.SIZE)) {
@@ -71,10 +75,55 @@ public final class WorldRenderer {
             }
 
             shader.setVec3("uChunkOffset", x, y, z);
-            mesh.draw();
+            mesh.drawOpaque();
             drawnChunks++;
             drawnTriangles += mesh.triangleCount();
+            if (mesh.hasWater()) {
+                mesh.sortDistance = distanceSquared;
+                visibleWater.add(mesh);
+            }
         }
+    }
+
+    /**
+     * Dessine l'eau des chunks retenus par renderOpaque, du plus loin au plus proche, en transparence.
+     */
+    public void renderWater(Camera camera, Vector3f fogColor, float fogStart, float fogEnd) {
+        if (visibleWater.isEmpty()) {
+            return;
+        }
+        visibleWater.sort(FARTHEST_FIRST);
+        bindShader(fogColor, fogStart, fogEnd);
+        shader.setFloat("uAlpha", WATER_ALPHA);
+
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(false);
+        glDisable(GL_CULL_FACE);
+        for (ChunkMesh mesh : visibleWater) {
+            shader.setVec3("uChunkOffset",
+                    (float) ((double) mesh.cx * Chunk.SIZE - camera.position.x),
+                    (float) -camera.position.y,
+                    (float) ((double) mesh.cz * Chunk.SIZE - camera.position.z));
+            mesh.drawWater();
+        }
+        glEnable(GL_CULL_FACE);
+        glDepthMask(true);
+        glDisable(GL_BLEND);
+    }
+
+    private void bindShader(Vector3f fogColor, float fogStart, float fogEnd) {
+        shader.bind();
+        shader.setMat4("uViewProjection", viewProjection);
+        shader.setVec3("uFogColor", fogColor);
+        shader.setFloat("uFogStart", fogStart);
+        shader.setFloat("uFogEnd", fogEnd);
+        textures.bind(0);
+    }
+
+    /** Lie le tableau de textures des blocs, pour les autres rendus. */
+    public void bindTextures(int unit) {
+        textures.bind(unit);
     }
 
     public int meshCount() { return meshes.size(); }
@@ -89,10 +138,5 @@ public final class WorldRenderer {
         meshes.clear();
         textures.delete();
         shader.delete();
-    }
-
-    /** Lie le tableau de textures des blocs, pour les autres rendus. */
-    public void bindTextures(int unit) {
-        textures.bind(unit);
     }
 }

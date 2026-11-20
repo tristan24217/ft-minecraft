@@ -47,6 +47,10 @@ public final class Game {
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
     private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
+    // Sous l'eau : brouillard bleu et court, on ne voit qu'à quelques blocs.
+    private static final Vector3f WATER_FOG_COLOR = new Vector3f(0.09f, 0.24f, 0.50f);
+    private static final float WATER_FOG_START = 0f;
+    private static final float WATER_FOG_END = 28f;
     private static final float BASE_FOV = 70f;
     private static final float SPRINT_FOV = 80f;
 
@@ -452,18 +456,36 @@ public final class Game {
 
     private void render() {
         glViewport(0, 0, window.width(), window.height());
-        glClearColor(SKY_COLOR.x, SKY_COLOR.y, SKY_COLOR.z, 1f);
+        boolean underwater = cameraUnderwater();
+        Vector3f fogColor = underwater ? WATER_FOG_COLOR : SKY_COLOR;
+        float fogStart = underwater ? WATER_FOG_START : RENDER_DISTANCE * 0.65f;
+        float fogEnd = underwater ? WATER_FOG_END : RENDER_DISTANCE;
+        glClearColor(fogColor.x, fogColor.y, fogColor.z, 1f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         float aspect = (float) window.width() / window.height();
-        worldRenderer.render(camera, aspect, SKY_COLOR, RENDER_DISTANCE);
+        worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
         itemRenderer.render(camera, aspect, droppedItems.all());
+        worldRenderer.renderWater(camera, fogColor, fogStart, fogEnd);
 
         if (hasTarget) {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
         overlay.drawCrosshair(window.width(), window.height());
+    }
+
+    /** Les yeux du joueur sont-ils sous la surface de l'eau ? */
+    private boolean cameraUnderwater() {
+        int x = (int) Math.floor(camera.position.x);
+        int y = (int) Math.floor(camera.position.y);
+        int z = (int) Math.floor(camera.position.z);
+        if (world.blockId(x, y, z) != Block.WATER.ordinal()) {
+            return false;
+        }
+        Block above = Block.byId(world.blockId(x, y + 1, z));
+        boolean lowered = above != Block.WATER && !above.opaque;
+        return !lowered || camera.position.y - y < 0.875;
     }
 
     private String heldText() {
