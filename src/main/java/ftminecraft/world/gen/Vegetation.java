@@ -395,8 +395,8 @@ final class Vegetation {
         Rng rng = job.rng;
         int height = 6 + rng.nextInt(5);
         double angle = rng.range(0, 2 * Math.PI);
-        double bend = rng.range(1.0, 3.2);
-        int fronds = 5 + rng.nextInt(4);
+        double bend = rng.range(0.6, 1.9);
+        int fronds = 3 + rng.nextInt(3);
         double turn = rng.range(0, 2 * Math.PI);
 
         double tx = x + 0.5;
@@ -414,15 +414,23 @@ final class Vegetation {
             px = nx;
             pz = nz;
         }
+
         int top = ground + height + 1;
-        leaf(job, (int) Math.floor(tx), top, (int) Math.floor(tz), Block.PALM_LEAVES);
+        leaf(job, px, top, pz, Block.PALM_LEAVES);
         for (int i = 0; i < fronds; i++) {
-            double direction = turn + i * 2 * Math.PI / fronds + rng.range(-0.25, 0.25);
+            double direction = turn + i * 2 * Math.PI / fronds + rng.range(-0.2, 0.2);
             int length = 3 + rng.nextInt(3);
+            int lx = px;
+            int ly = top;
+            int lz = pz;
             for (int step = 1; step <= length; step++) {
-                int droop = step * step / (length + 1);
-                leaf(job, (int) Math.floor(tx + Math.cos(direction) * step), top - droop,
-                        (int) Math.floor(tz + Math.sin(direction) * step), Block.PALM_LEAVES);
+                int droop = (int) Math.floor(Math.max(0, step - 1.5) * 0.6);
+                int nx = (int) Math.floor(tx + Math.cos(direction) * step);
+                int nz = (int) Math.floor(tz + Math.sin(direction) * step);
+                leafPath(job, lx, ly, lz, nx, top - droop, nz, Block.PALM_LEAVES);
+                lx = nx;
+                ly = top - droop;
+                lz = nz;
             }
         }
     }
@@ -503,6 +511,22 @@ final class Vegetation {
                 z += Integer.signum(toZ - z);
             }
             log(job, x, y, z, block);
+        }
+    }
+
+    /**
+     * Chemin de feuilles d'une case à une autre avec un axe à la fois.
+     */
+    private static void leafPath(Job job, int x, int y, int z, int toX, int toY, int toZ, Block block) {
+        while (x != toX || y != toY || z != toZ) {
+            if (x != toX) {
+                x += Integer.signum(toX - x);
+            } else if (z != toZ) {
+                z += Integer.signum(toZ - z);
+            } else {
+                y += Integer.signum(toY - y);
+            }
+            leaf(job, x, y, z, block);
         }
     }
 
