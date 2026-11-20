@@ -1,5 +1,9 @@
 package ftminecraft.entity;
 
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
+
 import ftminecraft.world.Block;
 
 /**
@@ -56,6 +60,51 @@ public final class Inventory {
         }
         counts[selected]--;
         return true;
+    }
+
+    /** Nombre total de blocs portés. */
+    public int totalCount() {
+        int total = 0;
+        for (int count : counts) {
+            total += count;
+        }
+        return total;
+    }
+
+    /** Écrit l'inventaire */
+    public void write(DataOutput out) throws IOException {
+        out.writeByte(selected);
+        out.writeByte(SIZE);
+        for (int i = 0; i < SIZE; i++) {
+            boolean empty = counts[i] == 0;
+            out.writeByte(empty ? 0 : blocks[i].id());
+            out.writeByte(empty ? 0 : counts[i]);
+        }
+    }
+
+    /** Relit l'inventaire. */
+    public void read(DataInput in) throws IOException {
+        int newSelected = in.readUnsignedByte();
+        int size = in.readUnsignedByte();
+        if (newSelected >= HOTBAR_SIZE || size != SIZE) {
+            throw new IOException("inventaire invalide");
+        }
+        Block[] newBlocks = new Block[SIZE];
+        int[] newCounts = new int[SIZE];
+        for (int i = 0; i < SIZE; i++) {
+            int id = in.readUnsignedByte();
+            int count = in.readUnsignedByte();
+            if (id >= Block.count() || count > MAX_STACK) {
+                throw new IOException("emplacement " + i + " invalide");
+            }
+            if (count > 0 && id != Block.AIR.ordinal()) {
+                newBlocks[i] = Block.byId(id);
+                newCounts[i] = count;
+            }
+        }
+        System.arraycopy(newBlocks, 0, blocks, 0, SIZE);
+        System.arraycopy(newCounts, 0, counts, 0, SIZE);
+        selected = newSelected;
     }
 
     /** Résumé de la barre rapide. */

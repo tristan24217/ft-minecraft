@@ -27,8 +27,8 @@ public final class Camera {
         pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch + deltaPitch));
     }
 
-    /** Lacet en radians. */
     public float yaw() { return yaw; }
+    public float pitch() { return pitch; }
 
     public Matrix4f viewProjection(float aspect) {
         projection.setPerspective((float) Math.toRadians(fovDegrees), aspect, near, far);

@@ -8,6 +8,7 @@ import ftminecraft.engine.Window;
 import ftminecraft.entity.DroppedItems;
 import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
+import ftminecraft.entity.PlayerSave;
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
 import ftminecraft.world.Raycast;
@@ -51,7 +52,7 @@ public final class Game {
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
-                          double autoFlySpeed, long seed, float startYaw, float startPitch) {}
+                          double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven) {}
 
     private final Options options;
 
@@ -63,6 +64,7 @@ public final class Game {
     private final Camera camera = new Camera();
     private TerrainGenerator generator;
     private WorldEdits edits;
+    private PlayerSave playerSave;
     private double autosaveTimer;
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
@@ -156,16 +158,28 @@ public final class Game {
         System.out.println("[ft_minecraft] Sauvegarde : " + edits.directory().toAbsolutePath());
         streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
 
-        placePlayerOnGround(options.startX(), options.startZ());
-        if (!Double.isNaN(options.startY())) {
-            player.position.y = options.startY();
+        playerSave = new PlayerSave(edits.directory().resolve("player.dat"));
+        PlayerSave.State saved = playerSave.load(inventory);
+        if (saved != null && !options.positionGiven()) {
+            // Reprise de la partie précédente.
+            player.teleport(saved.x(), saved.y(), saved.z());
+            player.setFlying(saved.flying());
+            player.setNoclip(saved.noclip());
+            camera.rotate(saved.yaw(), saved.pitch());
+            System.out.printf(Locale.ROOT, "[ft_minecraft] Reprise en %.1f %.1f %.1f avec %d bloc(s) dans l'inventaire%n",
+                    saved.x(), saved.y(), saved.z(), inventory.totalCount());
+        } else {
+            placePlayerOnGround(options.startX(), options.startZ());
+            if (!Double.isNaN(options.startY())) {
+                player.position.y = options.startY();
+            }
+            if (options.autoFlySpeed() > 0) {
+                player.setFlying(true);
+                player.setNoclip(true);
+                player.position.y += 13;
+            }
+            camera.rotate((float) Math.toRadians(options.startYaw()), (float) Math.toRadians(options.startPitch()));
         }
-        if (options.autoFlySpeed() > 0) { // le vol automatique traverse tout.
-            player.setFlying(true);
-            player.setNoclip(true);
-            player.position.y += 13;
-        }
-        camera.rotate((float) Math.toRadians(options.startYaw()), (float) Math.toRadians(options.startPitch()));
         followPlayer();
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
@@ -313,7 +327,13 @@ public final class Game {
         if (autosaveTimer >= AUTOSAVE_INTERVAL) {
             autosaveTimer = 0;
             edits.saveDirty();
+            savePlayer();
         }
+    }
+
+    private void savePlayer() {
+        playerSave.save(new PlayerSave.State(player.position.x, player.position.y, player.position.z,
+                camera.yaw(), camera.pitch(), player.isFlying(), player.isNoclip()), inventory);
     }
 
     /** Enregistrement de la modification. */
@@ -517,6 +537,7 @@ public final class Game {
             if (edits != null) {
                 System.out.println("[ft_minecraft] " + edits.saveDirty() + " chunk(s) modifié(s) sauvegardé(s)");
             }
+            if (playerSave != null) savePlayer();
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
             if (worldRenderer != null) worldRenderer.delete();
