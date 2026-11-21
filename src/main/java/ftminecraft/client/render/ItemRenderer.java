@@ -107,12 +107,13 @@ public final class ItemRenderer {
     }
 
     /** Dessine les objets proches. */
-    public void render(Camera camera, float aspect, List<DroppedItem> items) {
+    public void render(Camera camera, float aspect, List<DroppedItem> items, float brightness) {
         if (items.isEmpty()) {
             return;
         }
         Matrix4f viewProjection = camera.viewProjection(aspect);
         shader.bind();
+        shader.setFloat("uBrightness", brightness);
         glBindVertexArray(vao);
 
         for (DroppedItem item : items) {

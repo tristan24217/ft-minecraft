@@ -27,6 +27,7 @@ public final class Main {
         boolean positionGiven = false;
         float startYaw = 0;
         float startPitch = -15;
+        double startHour = 8.9;
 
         for (String arg : args) {
             try {
@@ -57,10 +58,8 @@ public final class Main {
                     String[] parts = arg.substring("--look=".length()).split(",");
                     startYaw = Float.parseFloat(parts[0]);
                     startPitch = Float.parseFloat(parts[1]);
-                } else if (arg.startsWith("--look=")) {
-                    String[] parts = arg.substring("--look=".length()).split(",");
-                    startYaw = Float.parseFloat(parts[0]);
-                    startPitch = Float.parseFloat(parts[1]);
+                } else if (arg.startsWith("--time=")) {
+                    startHour = Double.parseDouble(arg.substring("--time=".length()));
                 } else {
                     System.err.println("[ft_minecraft] Option inconnue ignorée : " + arg);
                 }
@@ -71,7 +70,7 @@ public final class Main {
 
         int exitCode = 0;
         Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed,
-                startYaw, startPitch, positionGiven));
+                startYaw, startPitch, positionGiven, startHour));
         try {
             game.run();
         } catch (Throwable t) {

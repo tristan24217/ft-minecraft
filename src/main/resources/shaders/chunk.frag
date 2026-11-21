@@ -2,7 +2,7 @@
 
 in vec2 vUv;
 flat in float vLayer;
-flat in float vLight;
+flat in vec3 vLight;
 in vec3 vViewPos;
 
 uniform sampler2DArray uTextures;

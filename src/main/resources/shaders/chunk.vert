@@ -4,16 +4,21 @@ layout(location = 0) in int aData;
 
 uniform mat4 uViewProjection;
 uniform vec3 uChunkOffset;
+uniform vec3 uLightDirection;
+uniform vec3 uLightColor;
+uniform vec3 uAmbient;
 
 out vec2 vUv;
 flat out float vLayer;
-flat out float vLight;
+flat out vec3 vLight;
 out vec3 vViewPos;
 
 const vec2 UVS[4] = vec2[4](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
 
-// Éclairage fixe par face pour le moment
-const float FACE_LIGHT[8] = float[8](0.80, 0.80, 1.00, 0.50, 0.65, 0.65, 0.92, 0.92);
+// Normales des faces.
+const vec3 NORMALS[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0),
+                                vec3(0, 0, 1), vec3(0, 0, -1));
+const float SKY_VIEW[8] = float[8](0.80, 0.80, 1.00, 0.50, 0.80, 0.80, 0.90, 0.90);
 
 void main() {
     uint d = uint(aData);
@@ -25,7 +30,9 @@ void main() {
     vUv = vec2(uv.x, 1.0 - uv.y);
     vLayer = float((d >> 24) & 127u);
     local.y -= float(d >> 31) * 0.125;
-    vLight = FACE_LIGHT[face];
+    // Lumière diffuse de Lambert
+    float direct = face < 6u ? max(dot(NORMALS[face], uLightDirection), 0.0) : 0.65;
+    vLight = uAmbient * SKY_VIEW[face] + uLightColor * direct;
 
     vViewPos = local + uChunkOffset;
     gl_Position = uViewProjection * vec4(vViewPos, 1.0);

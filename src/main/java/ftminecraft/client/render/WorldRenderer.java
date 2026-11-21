@@ -5,6 +5,7 @@ import ftminecraft.engine.ShaderProgram;
 import ftminecraft.world.Chunk;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,6 +28,9 @@ public final class WorldRenderer {
     private final Matrix4f viewProjection = new Matrix4f();
     private final List<ChunkMesh> visibleWater = new ArrayList<>();
     private static final Comparator<ChunkMesh> FARTHEST_FIRST = (a, b) -> Float.compare(b.sortDistance, a.sortDistance);
+    private final Vector3f lightDirection = new Vector3f(0, 1, 0);
+    private final Vector3f lightColor = new Vector3f(0.5f);
+    private final Vector3f ambient = new Vector3f(0.5f);
 
     private int drawnChunks;
     private long drawnTriangles;
@@ -44,6 +48,13 @@ public final class WorldRenderer {
         if (mesh != null) {
             mesh.delete();
         }
+    }
+
+    /** Lumière à utiliser pour les prochains rendus */
+    public void setLighting(Vector3fc direction, Vector3fc color, Vector3fc ambientColor) {
+        lightDirection.set(direction);
+        lightColor.set(color);
+        ambient.set(ambientColor);
     }
 
     public void renderOpaque(Camera camera, float aspect, Vector3f fogColor, float fogStart, float fogEnd,
@@ -118,6 +129,9 @@ public final class WorldRenderer {
         shader.setVec3("uFogColor", fogColor);
         shader.setFloat("uFogStart", fogStart);
         shader.setFloat("uFogEnd", fogEnd);
+        shader.setVec3("uLightDirection", lightDirection);
+        shader.setVec3("uLightColor", lightColor);
+        shader.setVec3("uAmbient", ambient);
         textures.bind(0);
     }
 

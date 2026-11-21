@@ -2,6 +2,7 @@ package ftminecraft.client;
 
 import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
+import ftminecraft.client.render.SkyRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
@@ -46,7 +47,7 @@ public final class Game {
     private static final double AUTOSAVE_INTERVAL = 10.0;
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
-    private static final Vector3f SKY_COLOR = new Vector3f(0.55f, 0.75f, 0.95f);
+    private static final double FAST_TIME_SPEED = 60; // Accélération du temps quand on appuie sur T
     // Sous l'eau : brouillard bleu et court, on ne voit qu'à quelques blocs.
     private static final Vector3f WATER_FOG_COLOR = new Vector3f(0.09f, 0.24f, 0.50f);
     private static final float WATER_FOG_START = 0f;
@@ -56,7 +57,8 @@ public final class Game {
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
-                          double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven) {}
+                          double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven,
+                          double startHour) {}
 
     private final Options options;
 
@@ -73,6 +75,9 @@ public final class Game {
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
     private OverlayRenderer overlay;
+    private SkyRenderer skyRenderer;
+    private final DayCycle day;
+    private final Vector3f fogColor = new Vector3f();
     private final Inventory inventory = new Inventory();
     private ItemRenderer itemRenderer;
     private final DroppedItems droppedItems = new DroppedItems();
@@ -93,6 +98,7 @@ public final class Game {
 
     public Game(Options options) {
         this.options = options;
+        this.day = new DayCycle(options.startHour() / 24);
     }
 
     public void run() {
@@ -156,6 +162,7 @@ public final class Game {
 
         worldRenderer = new WorldRenderer();
         overlay = new OverlayRenderer();
+        skyRenderer = new SkyRenderer();
         itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
         edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
@@ -188,12 +195,12 @@ public final class Game {
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
                 + " | clic gauche casser | clic droit poser | 1 à 9 ou molette = choisir le bloc en main"
-                + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol (test) | N traverser les blocs en vol (test)"
-                + " | G = aller au biome suivant (test)"
+                + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol | N traverser les blocs en vol"
+                + " | G = aller au biome suivant"
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran"
-                + " | A jeter le bloc en main");
+                + " | A jeter le bloc en main | T maintenu = accélérer le temps");
     }
 
     /**
@@ -297,6 +304,7 @@ public final class Game {
             player.setFlying(!player.isFlying());
             System.out.println("[ft_minecraft] vol " + (player.isFlying() ? "activé" : "désactivé"));
         }
+        day.advance(dt, input.isDown(GLFW_KEY_T) ? FAST_TIME_SPEED : 1);
         if (input.wasPressed(GLFW_KEY_N)) {
             player.setNoclip(!player.isNoclip());
             System.out.println("[ft_minecraft] traversée des blocs en vol "
@@ -457,16 +465,25 @@ public final class Game {
     private void render() {
         glViewport(0, 0, window.width(), window.height());
         boolean underwater = cameraUnderwater();
-        Vector3f fogColor = underwater ? WATER_FOG_COLOR : SKY_COLOR;
+        float brightness = 0.15f + 0.85f * day.daylight();
+        if (underwater) {
+            WATER_FOG_COLOR.mul(brightness, fogColor); // Assombrissement de l'eau la nuit
+        } else {
+            fogColor.set(day.horizonColor());
+        }
         float fogStart = underwater ? WATER_FOG_START : RENDER_DISTANCE * 0.65f;
         float fogEnd = underwater ? WATER_FOG_END : RENDER_DISTANCE;
         glClearColor(fogColor.x, fogColor.y, fogColor.z, 1f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         float aspect = (float) window.width() / window.height();
+        if (!underwater) {
+            skyRenderer.render(camera, aspect, day);
+        }
+        worldRenderer.setLighting(day.lightDirection(), day.lightColor(), day.ambient());
         worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
-        itemRenderer.render(camera, aspect, droppedItems.all());
+        itemRenderer.render(camera, aspect, droppedItems.all(), brightness);
         worldRenderer.renderWater(camera, fogColor, fogStart, fogEnd);
 
         if (hasTarget) {
@@ -496,8 +513,8 @@ public final class Game {
 
     private void updateTitle() {
         window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
-                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", heldText(), currentBiome().label, playerState(),
+                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
+                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", day.clock(), heldText(), currentBiome().label, playerState(),
                 worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
                 player.position.x, player.position.y, player.position.z,
                 camera.yawDegrees(), camera.pitchDegrees()));
@@ -562,6 +579,7 @@ public final class Game {
             if (playerSave != null) savePlayer();
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
+            if (skyRenderer != null) skyRenderer.delete();
             if (worldRenderer != null) worldRenderer.delete();
             if (input != null) input.destroy();
         } catch (Throwable t) {
