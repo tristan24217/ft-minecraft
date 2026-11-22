@@ -44,6 +44,10 @@ public final class Camera {
         fovDegrees = degrees;
     }
 
+    public Matrix4f projection(float aspect) {
+        return projection.setPerspective((float) Math.toRadians(fovDegrees), aspect, near, far);
+    }
+
     /** Direction du regard. */
     public Vector3d direction(Vector3d out) {
         double cosPitch = Math.cos(pitch);

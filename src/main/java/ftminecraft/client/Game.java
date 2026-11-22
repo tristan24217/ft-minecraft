@@ -1,7 +1,9 @@
 package ftminecraft.client;
 
+import ftminecraft.client.render.AmbientOcclusion;
 import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
+import ftminecraft.client.render.SceneTarget;
 import ftminecraft.client.render.ShadowMap;
 import ftminecraft.client.render.SkyRenderer;
 import ftminecraft.client.render.WorldRenderer;
@@ -79,6 +81,9 @@ public final class Game {
     private SkyRenderer skyRenderer;
     private ShadowMap shadowMap;
     private boolean shadowsEnabled = true;
+    private SceneTarget scene;
+    private AmbientOcclusion ambientOcclusion;
+    private boolean ambientOcclusionEnabled = true;
     private final DayCycle day;
     private final Vector3f fogColor = new Vector3f();
     private final Inventory inventory = new Inventory();
@@ -167,6 +172,8 @@ public final class Game {
         overlay = new OverlayRenderer();
         skyRenderer = new SkyRenderer();
         shadowMap = new ShadowMap();
+        scene = new SceneTarget();
+        ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
         edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
@@ -204,7 +211,7 @@ public final class Game {
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran"
-                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres");
+                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres | K occlusion ambiante");
     }
 
     /**
@@ -312,6 +319,10 @@ public final class Game {
         if (input.wasPressed(GLFW_KEY_O)) {
             shadowsEnabled = !shadowsEnabled;
             System.out.println("[ft_minecraft] ombres " + (shadowsEnabled ? "activées" : "désactivées"));
+        }
+        if (input.wasPressed(GLFW_KEY_K)) {
+            ambientOcclusionEnabled = !ambientOcclusionEnabled;
+            System.out.println("[ft_minecraft] occlusion ambiante " + (ambientOcclusionEnabled ? "activée" : "désactivée"));
         }
         if (input.wasPressed(GLFW_KEY_N)) {
             player.setNoclip(!player.isNoclip());
@@ -477,7 +488,9 @@ public final class Game {
         } else {
             worldRenderer.renderShadows(camera, null);
         }
-        glViewport(0, 0, window.width(), window.height());
+        // Toute la scène de dessine hors écran, pour que l'OA puisse relire sa profondeur.
+        scene.ensureSize(window.width(), window.height());
+        scene.bind();
         boolean underwater = cameraUnderwater();
         float brightness = 0.15f + 0.85f * day.daylight();
         if (underwater) {
@@ -498,12 +511,16 @@ public final class Game {
         worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
         itemRenderer.render(camera, aspect, droppedItems.all(), brightness);
+        if (ambientOcclusionEnabled && !underwater) {
+            ambientOcclusion.apply(scene, camera.projection(aspect));
+        }
         worldRenderer.renderWater(camera, fogColor, fogStart, fogEnd);
 
         if (hasTarget) {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
         overlay.drawCrosshair(window.width(), window.height());
+        scene.blitToScreen();
     }
 
     /** Les yeux du joueur sont-ils sous la surface de l'eau ? */
@@ -593,6 +610,8 @@ public final class Game {
             if (playerSave != null) savePlayer();
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
+            if (ambientOcclusion != null) ambientOcclusion.delete();
+            if (scene != null) scene.delete();
             if (shadowMap != null) shadowMap.delete();
             if (skyRenderer != null) skyRenderer.delete();
             if (worldRenderer != null) worldRenderer.delete();
