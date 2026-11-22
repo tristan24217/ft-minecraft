@@ -7,11 +7,14 @@ uniform vec3 uChunkOffset;
 uniform vec3 uLightDirection;
 uniform vec3 uLightColor;
 uniform vec3 uAmbient;
+uniform mat4 uShadowMatrix;
 
 out vec2 vUv;
 flat out float vLayer;
-flat out vec3 vLight;
+flat out vec3 vAmbient; // lumière du ciel
+flat out vec3 vDirect; // lumière du soleil
 out vec3 vViewPos;
+out vec3 vShadowPos;
 
 const vec2 UVS[4] = vec2[4](vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0));
 
@@ -32,8 +35,11 @@ void main() {
     local.y -= float(d >> 31) * 0.125;
     // Lumière diffuse de Lambert
     float direct = face < 6u ? max(dot(NORMALS[face], uLightDirection), 0.0) : 0.65;
-    vLight = uAmbient * SKY_VIEW[face] + uLightColor * direct;
+    vAmbient = uAmbient * SKY_VIEW[face];
+    vDirect = uLightColor * direct;
 
     vViewPos = local + uChunkOffset;
+    vec3 normal = face < 6u ? NORMALS[face] : vec3(0.0, 1.0, 0.0);
+    vShadowPos = (uShadowMatrix * vec4(vViewPos + normal * 0.08, 1.0)).xyz;
     gl_Position = uViewProjection * vec4(vViewPos, 1.0);
 }

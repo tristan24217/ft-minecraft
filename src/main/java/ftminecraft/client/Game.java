@@ -2,6 +2,7 @@ package ftminecraft.client;
 
 import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
+import ftminecraft.client.render.ShadowMap;
 import ftminecraft.client.render.SkyRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
@@ -76,6 +77,8 @@ public final class Game {
     private final Player.Controls controls = new Player.Controls();
     private OverlayRenderer overlay;
     private SkyRenderer skyRenderer;
+    private ShadowMap shadowMap;
+    private boolean shadowsEnabled = true;
     private final DayCycle day;
     private final Vector3f fogColor = new Vector3f();
     private final Inventory inventory = new Inventory();
@@ -163,6 +166,7 @@ public final class Game {
         worldRenderer = new WorldRenderer();
         overlay = new OverlayRenderer();
         skyRenderer = new SkyRenderer();
+        shadowMap = new ShadowMap();
         itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
         edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
@@ -200,7 +204,7 @@ public final class Game {
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
                 + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran"
-                + " | A jeter le bloc en main | T maintenu = accélérer le temps");
+                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres");
     }
 
     /**
@@ -305,6 +309,10 @@ public final class Game {
             System.out.println("[ft_minecraft] vol " + (player.isFlying() ? "activé" : "désactivé"));
         }
         day.advance(dt, input.isDown(GLFW_KEY_T) ? FAST_TIME_SPEED : 1);
+        if (input.wasPressed(GLFW_KEY_O)) {
+            shadowsEnabled = !shadowsEnabled;
+            System.out.println("[ft_minecraft] ombres " + (shadowsEnabled ? "activées" : "désactivées"));
+        }
         if (input.wasPressed(GLFW_KEY_N)) {
             player.setNoclip(!player.isNoclip());
             System.out.println("[ft_minecraft] traversée des blocs en vol "
@@ -463,6 +471,12 @@ public final class Game {
     }
 
     private void render() {
+        if (shadowsEnabled && day.lightColor().lengthSquared() > 1e-4f) {
+            shadowMap.update(camera.position, day.lightDirection());
+            worldRenderer.renderShadows(camera, shadowMap);
+        } else {
+            worldRenderer.renderShadows(camera, null);
+        }
         glViewport(0, 0, window.width(), window.height());
         boolean underwater = cameraUnderwater();
         float brightness = 0.15f + 0.85f * day.daylight();
@@ -526,13 +540,13 @@ public final class Game {
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
                         + " %d chargés | en cours : %d générations, %d maillages, %d envois GPU en attente"
                         + " | envoi GPU moyen %.0f µs | %d triangles dessinés | pos %.1f %.1f %.1f | biome %s | %s"
-                        + " | %d objets au sol | barre : %s",
+                        + " | ombres : %d chunks | %d objets au sol | barre : %s",
                 lastFps, lastFrameMs, window.vsync() ? "on" : "off", window.width(), window.height(),
                 worldRenderer.drawnChunks(), worldRenderer.meshCount(), streamer.loadedChunks(),
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
                 player.position.x, player.position.y, player.position.z, currentBiome().label, playerState(),
-                droppedItems.count(), inventory.hotbarSummary());
+                worldRenderer.shadowChunks(), droppedItems.count(), inventory.hotbarSummary());
     }
 
     /** Lit le framebuffer courant et l'enregistre. */
@@ -579,6 +593,7 @@ public final class Game {
             if (playerSave != null) savePlayer();
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
+            if (shadowMap != null) shadowMap.delete();
             if (skyRenderer != null) skyRenderer.delete();
             if (worldRenderer != null) worldRenderer.delete();
             if (input != null) input.destroy();

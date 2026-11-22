@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL32.GL_DEPTH_CLAMP;
 
 /** Possède les maillages des chunks sur le GPU et les dessine. */
 public final class WorldRenderer {
@@ -22,6 +23,10 @@ public final class WorldRenderer {
     private static final float WATER_ALPHA = 0.72f;
 
     private final ShaderProgram shader = new ShaderProgram("/shaders/chunk.vert", "/shaders/chunk.frag");
+    private final ShaderProgram shadowShader = new ShaderProgram("/shaders/shadow.vert", "/shaders/shadow.frag");
+    private final Frustum lightFrustum = new Frustum();
+    private ShadowMap shadows;
+    private int shadowChunks;
     private final BlockTextureArray textures = new BlockTextureArray();
     private final Map<Long, ChunkMesh> meshes = new HashMap<>();
     private final Frustum frustum = new Frustum();
@@ -55,6 +60,40 @@ public final class WorldRenderer {
         lightDirection.set(direction);
         lightColor.set(color);
         ambient.set(ambientColor);
+    }
+
+    /** Dessine les blocs opaques vus du soleil dans la carte d'ombres */
+    public void renderShadows(Camera camera, ShadowMap map) {
+        shadows = map;
+        shadowChunks = 0;
+        if (map == null) {
+            return;
+        }
+        lightFrustum.set(map.lightViewProjection());
+        map.begin();
+        shadowShader.bind();
+        shadowShader.setMat4("uLightViewProjection", map.lightViewProjection());
+        textures.bind(0);
+
+        glEnable(GL_DEPTH_CLAMP);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.5f, 3f);
+        glDisable(GL_CULL_FACE);
+        for (ChunkMesh mesh : meshes.values()) {
+            float x = (float) ((double) mesh.cx * Chunk.SIZE - camera.position.x);
+            float y = (float) -camera.position.y;
+            float z = (float) ((double) mesh.cz * Chunk.SIZE - camera.position.z);
+            if (!lightFrustum.intersectsBox(x, y, z, x + Chunk.SIZE, y + mesh.maxY + 1, z + Chunk.SIZE)) {
+                continue;
+            }
+            shadowShader.setVec3("uChunkOffset", x, y, z);
+            mesh.drawOpaque();
+            shadowChunks++;
+        }
+        glEnable(GL_CULL_FACE);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDisable(GL_DEPTH_CLAMP);
+        map.end();
     }
 
     public void renderOpaque(Camera camera, float aspect, Vector3f fogColor, float fogStart, float fogEnd,
@@ -132,7 +171,17 @@ public final class WorldRenderer {
         shader.setVec3("uLightDirection", lightDirection);
         shader.setVec3("uLightColor", lightColor);
         shader.setVec3("uAmbient", ambient);
+        shader.setInt("uTextures", 0);
+        shader.setInt("uShadowMap", 1);
         textures.bind(0);
+        if (shadows != null) {
+            shadows.bindTexture(1);
+            shader.setMat4("uShadowMatrix", shadows.shadowMatrix());
+            shader.setFloat("uShadowTexel", 1f / ShadowMap.SIZE);
+            shader.setFloat("uShadowStrength", 1f);
+        } else {
+            shader.setFloat("uShadowStrength", 0f);
+        }
     }
 
     /** Lie le tableau de textures des blocs, pour les autres rendus. */
@@ -143,6 +192,7 @@ public final class WorldRenderer {
     public int meshCount() { return meshes.size(); }
     /** Chunks réellement dessinés à la dernière image, après culling. */
     public int drawnChunks() { return drawnChunks; }
+    public int shadowChunks() { return shadowChunks; }
     public long drawnTriangles() { return drawnTriangles; }
 
     public void delete() {
@@ -151,6 +201,7 @@ public final class WorldRenderer {
         }
         meshes.clear();
         textures.delete();
+        shadowShader.delete();
         shader.delete();
     }
 }

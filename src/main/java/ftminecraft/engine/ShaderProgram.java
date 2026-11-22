@@ -88,6 +88,10 @@ public final class ShaderProgram {
         glUniform4f(location(name), x, y, z, w);
     }
 
+    public void setInt(String name, int value) {
+        glUniform1i(location(name), value);
+    }
+
     public void setFloat(String name, float value) {
         glUniform1f(location(name), value);
     }
