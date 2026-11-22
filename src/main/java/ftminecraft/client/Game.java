@@ -1,6 +1,7 @@
 package ftminecraft.client;
 
 import ftminecraft.client.render.AmbientOcclusion;
+import ftminecraft.client.render.CloudRenderer;
 import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
 import ftminecraft.client.render.SceneTarget;
@@ -84,6 +85,7 @@ public final class Game {
     private SceneTarget scene;
     private AmbientOcclusion ambientOcclusion;
     private boolean ambientOcclusionEnabled = true;
+    private CloudRenderer clouds;
     private final DayCycle day;
     private final Vector3f fogColor = new Vector3f();
     private final Inventory inventory = new Inventory();
@@ -178,6 +180,7 @@ public final class Game {
         generator = new TerrainGenerator(options.seed());
         edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
         System.out.println("[ft_minecraft] Sauvegarde : " + edits.directory().toAbsolutePath());
+        clouds = new CloudRenderer(generator.seed());
         streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
 
         playerSave = new PlayerSave(edits.directory().resolve("player.dat"));
@@ -347,6 +350,7 @@ public final class Game {
         // Vol automatique (option --fly) : avance vers +X quelle que soit la direction du regard.
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
+        clouds.update(camera.position, dt);
         interact(dt);
 
         if (input.wasPressed(GLFW_KEY_Q)) {
@@ -514,6 +518,9 @@ public final class Game {
         if (ambientOcclusionEnabled && !underwater) {
             ambientOcclusion.apply(scene, camera.projection(aspect));
         }
+        if (!underwater) {
+            clouds.render(camera, aspect, day, fogColor);
+        }
         worldRenderer.renderWater(camera, fogColor, fogStart, fogEnd);
 
         if (hasTarget) {
@@ -611,6 +618,7 @@ public final class Game {
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
             if (ambientOcclusion != null) ambientOcclusion.delete();
+            if (clouds != null) clouds.delete();
             if (scene != null) scene.delete();
             if (shadowMap != null) shadowMap.delete();
             if (skyRenderer != null) skyRenderer.delete();
