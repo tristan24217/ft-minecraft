@@ -3,20 +3,16 @@ package ftminecraft.client.render;
 import ftminecraft.engine.ShaderProgram;
 import org.lwjgl.system.MemoryUtil;
 
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
 import static org.lwjgl.opengl.GL15.*;
 import static org.lwjgl.opengl.GL20.*;
 import static org.lwjgl.opengl.GL30.*;
-
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.nio.ByteBuffer;
-import java.nio.FloatBuffer;
 
 
 /**
@@ -24,72 +20,51 @@ import java.nio.FloatBuffer;
  */
 public final class TextRenderer {
 
-    // Liste des caractères disponibles
-    private static final String CHARACTERS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`"
-            + "abcdefghijklmnopqrstuvwxyz{|}~àâäçéèêëîïôöùûüÿœæÀÂÇÉÈÊËÎÏÔÙÛÜŒÆ°µ×·…«»’–—";
-    private static final int FONT_SIZE = 16;
-    private static final int ATLAS_SIZE = 512;
+    private static final int ATLAS_SIZE = 256;
+    private static final int SPACING = 1;
     private static final int FLOATS_PER_VERTEX = 8;
     private static final int MAX_QUADS = 8192;
-    
+
+    /** Place d'un caractère dans l'atlas. */
+    private record AtlasGlyph(int x, int y, int width) {}
+
     private final ShaderProgram shader = new ShaderProgram("/shaders/text.vert", "/shaders/text.frag");
     private final int texture;
     private final int vao = glGenVertexArrays();
     private final int vbo = glGenBuffers();
     private final FloatBuffer vertices = MemoryUtil.memAllocFloat(MAX_QUADS * 6 * FLOATS_PER_VERTEX);
+    private final Map<Character, AtlasGlyph> atlasGlyphs = new HashMap<>();
+    private final float whiteU = 1f / ATLAS_SIZE;
+    private final float whiteV = 1f / ATLAS_SIZE;
 
-    private final int[] glyphX = new int[CHARACTERS.length()];
-    private final int[] glyphY = new int[CHARACTERS.length()];
-    private final int[] glyphWidth = new int[CHARACTERS.length()];
-    private final int lineHeight;
-    private final int cellHeight;
-    private float whiteU, whiteV;
-
+    private int scale = 2;
     private int screenWidth, screenHeight;
     private int quadCount;
 
     public TextRenderer() {
-        Font font = new Font(Font.SANS_SERIF, Font.BOLD, FONT_SIZE);
-        BufferedImage atlas = new BufferedImage(ATLAS_SIZE, ATLAS_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = atlas.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setFont(font);
-        g.setColor(Color.WHITE);
-        FontMetrics metrics = g.getFontMetrics();
-        lineHeight = metrics.getHeight();
-        cellHeight = lineHeight + 2;
-
-        // Coin blanc de 4 x 4 pixels, en haut à gauche.
-        g.fillRect(0, 0, 4, 4);
-        whiteU = 2f / ATLAS_SIZE;
-        whiteV = 2f / ATLAS_SIZE;
-
-        int x = 6;
+        ByteBuffer pixels = MemoryUtil.memCalloc(ATLAS_SIZE * ATLAS_SIZE * 4);
+        put(pixels, 0, 0);
+        put(pixels, 1, 0);
+        put(pixels, 0, 1);
+        put(pixels, 1, 1);
+        int x = 3;
         int y = 0;
-        for (int i = 0; i < CHARACTERS.length(); i++) {
-            char c = CHARACTERS.charAt(i);
-            int width = metrics.charWidth(c);
-            if (x + width + 1 > ATLAS_SIZE) {
+        for (Map.Entry<Character, PixelFont.Glyph> entry : PixelFont.all()) {
+            PixelFont.Glyph glyph = entry.getValue();
+            if (x + glyph.width() > ATLAS_SIZE) {
                 x = 0;
-                y += cellHeight;
+                y += PixelFont.HEIGHT + 1;
             }
-            g.drawString(String.valueOf(c), x, y + metrics.getAscent());
-            glyphX[i] = x;
-            glyphY[i] = y;
-            glyphWidth[i] = width;
-            x += width + 2;
-        }
-        g.dispose();
-
-        // Vers le GPU : blanc partout, seule la transparence porte la forme des lettres.
-        ByteBuffer pixels = MemoryUtil.memAlloc(ATLAS_SIZE * ATLAS_SIZE * 4);
-        for (int py = 0; py < ATLAS_SIZE; py++) {
-            for (int px = 0; px < ATLAS_SIZE; px++) {
-                int alpha = atlas.getRGB(px, py) >>> 24;
-                pixels.put((byte) 255).put((byte) 255).put((byte) 255).put((byte) alpha);
+            for (int gy = 0; gy < PixelFont.HEIGHT; gy++) {
+                for (int gx = 0; gx < glyph.width(); gx++) {
+                    if (glyph.pixels()[gy][gx]) {
+                        put(pixels, x + gx, y + gy);
+                    }
+                }
             }
+            atlasGlyphs.put(entry.getKey(), new AtlasGlyph(x, y, glyph.width()));
+            x += glyph.width() + 1;
         }
-        pixels.flip();
         texture = glGenTextures();
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ATLAS_SIZE, ATLAS_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
@@ -113,28 +88,38 @@ public final class TextRenderer {
         glBindVertexArray(0);
     }
 
+    private static void put(ByteBuffer pixels, int x, int y) {
+        int i = (y * ATLAS_SIZE + x) * 4;
+        pixels.put(i, (byte) 255).put(i + 1, (byte) 255).put(i + 2, (byte) 255).put(i + 3, (byte) 255);
+    }
+
+    /**
+     * Échelle de l'interface adaptée à la fenêtre.
+     */
+    public static int autoScale(int width, int height) {
+        return Math.max(1, Math.min(width / 320, height / 240));
+    }
+
+    public int scale() { return scale; }
+
     /** Hauteur d'une ligne de texte */
     public int lineHeight() {
-        return lineHeight;
+        return PixelFont.HEIGHT * scale;
     }
 
     /** Largeur du texte */
     public int width(String text) {
         int width = 0;
         for (int i = 0; i < text.length(); i++) {
-            width += glyphWidth[glyph(text.charAt(i))];
+            width += PixelFont.get(text.charAt(i)).width() + SPACING;
         }
-        return width;
+        return width * scale;
     }
 
-    private int glyph(char c) {
-        int index = CHARACTERS.indexOf(c);
-        return index >= 0 ? index : CHARACTERS.indexOf('?');
-    }
-
-    public void begin(int width, int height) {
+    public void begin(int width, int height, int newScale) {
         screenWidth = width;
         screenHeight = height;
+        scale = newScale;
         vertices.clear();
         quadCount = 0;
     }
@@ -143,24 +128,28 @@ public final class TextRenderer {
         quad(x, y, x + width, y + height, whiteU, whiteV, whiteU, whiteV, argb);
     }
 
-    /** Texte avec une ombre décalée d'un pixel pour rester lisible sur tous les fonds. */
-    public int text(String text, float x, float y, int argb) {
-        int shadow = (argb & 0xFF000000) | ((argb & 0xFCFCFC) >> 2);
-        draw(text, x + 1, y + 1, shadow);
+    public int text(String text, float x, float y, int argb, boolean shadow) {
+        if (shadow) {
+            int dark = (argb & 0xFF000000) | ((argb & 0xFCFCFC) >> 2);
+            draw(text, x + scale, y + scale, dark);
+        }
         return draw(text, x, y, argb);
     }
 
     private int draw(String text, float x, float y, int argb) {
         float start = x;
         for (int i = 0; i < text.length(); i++) {
-            int g = glyph(text.charAt(i));
-            int w = glyphWidth[g];
-            if (text.charAt(i) != ' ') {
-                quad(x, y, x + w, y + cellHeight,
-                        (float) glyphX[g] / ATLAS_SIZE, (float) glyphY[g] / ATLAS_SIZE,
-                        (float) (glyphX[g] + w) / ATLAS_SIZE, (float) (glyphY[g] + cellHeight) / ATLAS_SIZE, argb);
+            char c = text.charAt(i);
+            AtlasGlyph g = atlasGlyphs.get(c);
+            if (g == null) {
+                g = atlasGlyphs.get('?');
             }
-            x += w;
+            if (c != ' ') {
+                quad(x, y, x + g.width() * scale, y + PixelFont.HEIGHT * scale,
+                        (float) g.x() / ATLAS_SIZE, (float) g.y() / ATLAS_SIZE,
+                        (float) (g.x() + g.width()) / ATLAS_SIZE, (float) (g.y() + PixelFont.HEIGHT) / ATLAS_SIZE, argb);
+            }
+            x += (g.width() + SPACING) * scale;
         }
         return (int) (x - start);
     }

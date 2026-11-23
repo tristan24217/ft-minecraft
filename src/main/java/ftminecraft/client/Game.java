@@ -99,6 +99,8 @@ public final class Game {
     private TextRenderer text;
     private boolean debugVisible;
     private String gpuName = "?";
+    private String gpuVendor = "?";
+    private String glVersion = "?";
     private float fov = BASE_FOV;
 
     // Bloc visé au centre de l'écran.
@@ -262,7 +264,10 @@ public final class Game {
         System.out.println("[ft_minecraft] GLSL     : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
         System.out.println("[ft_minecraft] Fabricant: " + glGetString(GL_VENDOR));
         System.out.println("[ft_minecraft] GPU      : " + renderer);
-        gpuName = renderer == null ? "?" : renderer;
+        // On garde le nom de la CG, sans les détails techniques.
+        gpuName = renderer == null ? "?" : renderer.split("/")[0];
+        gpuVendor = String.valueOf(glGetString(GL_VENDOR)).split(" ")[0];
+        glVersion = "OpenGL " + glGetString(GL_VERSION);
         System.out.println("[ft_minecraft] Fenêtre  : " + window.width() + "x" + window.height());
 
         String lower = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
@@ -553,75 +558,95 @@ public final class Game {
         return !lowered || camera.position.y - y < 0.875;
     }
 
-    private static final int TEXT_COLOR = 0xFFE0E0E0;
-    private static final int TITLE_COLOR = 0xFFFFFF55;
-    private static final int PANEL_COLOR = 0x90000000;
+    private static final int DEBUG_TEXT = 0xFFE0E0E0;
+    private static final int DEBUG_PANEL = 0x90505050;
 
-    /** Informations de debug à l'écran */
+    /** Écran de debug */
     private void drawDebugOverlay() {
         int x = (int) Math.floor(player.position.x);
         int y = (int) Math.floor(player.position.y);
         int z = (int) Math.floor(player.position.z);
+        int cx = x >> Chunk.SIZE_BITS;
+        int cz = z >> Chunk.SIZE_BITS;
         float yaw = Math.floorMod(Math.round(camera.yawDegrees()), 360);
         String[] left = {
-                String.format(Locale.ROOT, "ft_minecraft  %.0f FPS (%.2f ms)  vsync %s",
-                        lastFps, lastFrameMs, window.vsync() ? "on" : "off"),
-                "Triangles : " + grouped(worldRenderer.drawnTriangles()) + "   Cubes : " + grouped(worldRenderer.drawnCubes()),
-                "Chunks : " + worldRenderer.drawnChunks() + " dessinés, " + worldRenderer.meshCount() + " maillés, "
+                "ft_minecraft (Java " + Runtime.version().feature() + ", LWJGL " + Version.getVersion() + ")",
+                String.format(Locale.ROOT, "%.0f fps (%.2f ms)  vsync %s", lastFps, lastFrameMs, window.vsync() ? "on" : "off"),
+                "T : " + grouped(worldRenderer.drawnTriangles()) + " triangles  C : " + grouped(worldRenderer.drawnCubes()) + " cubes",
+                "Chunks : " + worldRenderer.drawnChunks() + " dessinés / " + worldRenderer.meshCount() + " maillés / "
                         + streamer.loadedChunks() + " chargés",
-                String.format(Locale.ROOT, "En cours : %d générations, %d maillages, %d envois GPU (%.0f µs en moyenne)",
+                String.format(Locale.ROOT, "En cours : %d générations, %d maillages, %d envois GPU (%.0f µs)",
                         streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                         streamer.averageUploadMicros()),
-                "Ombres : " + (shadowsEnabled ? worldRenderer.shadowChunks() + " chunks" : "désactivées")
-                        + "   Occlusion ambiante : " + (ambientOcclusionEnabled ? "oui" : "non"),
+                "Ombres : " + (shadowsEnabled ? worldRenderer.shadowChunks() + " chunks" : "non")
+                        + "  Occlusion : " + (ambientOcclusionEnabled ? "oui" : "non"),
                 "",
-                String.format(Locale.ROOT, "XYZ : %.3f / %.3f / %.3f", player.position.x, player.position.y, player.position.z),
-                "Bloc : " + x + " " + y + " " + z + "   Chunk : " + (x >> Chunk.SIZE_BITS) + " " + (z >> Chunk.SIZE_BITS),
-                String.format(Locale.ROOT, "Regard : %.0f° %.0f° (%s)", yaw, camera.pitchDegrees(), compass(yaw)),
-                "Biome : " + currentBiome().label + "   État : " + playerState(),
-                "Heure : " + day.clock(),
+                String.format(Locale.ROOT, "XYZ : %.3f / %.5f / %.3f", player.position.x, player.position.y, player.position.z),
+                "Bloc : " + x + " " + y + " " + z,
+                "Chunk : " + (x & (Chunk.SIZE - 1)) + " " + y + " " + (z & (Chunk.SIZE - 1)) + " dans " + cx + " " + cz,
+                String.format(Locale.ROOT, "Direction : %s (%.1f / %.1f)", facing(yaw), yaw, camera.pitchDegrees()),
+                "Biome : " + currentBiome().label,
+                "État : " + playerState() + "  Heure : " + day.clock(),
+                "Objets au sol : " + droppedItems.count(),
                 "",
-                hasTarget ? "Visé : " + Block.byId(world.blockId(target.x, target.y, target.z)).displayName()
-                        + " en " + target.x + " " + target.y + " " + target.z : "Visé : rien",
-                heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1),
+                heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1), // « Main 1 : sand x3 »
         };
         Runtime runtime = Runtime.getRuntime();
-        long usedMb = (runtime.totalMemory() - runtime.freeMemory()) >> 20;
+        long used = (runtime.totalMemory() - runtime.freeMemory()) >> 20;
+        long max = runtime.maxMemory() >> 20;
         String[] right = {
-                "Java " + System.getProperty("java.version"),
-                "Mémoire : " + usedMb + " / " + (runtime.maxMemory() >> 20) + " Mo",
-                "GPU : " + gpuName,
-                "Fenêtre : " + window.width() + " x " + window.height(),
+                "Java : " + System.getProperty("java.version") + " " + System.getProperty("os.arch"),
+                "Mémoire : " + (100 * used / max) + "% " + used + "/" + max + " Mo",
                 "Graine : " + generator.seed(),
-                "Objets au sol : " + droppedItems.count(),
+                "",
+                "Affichage : " + window.width() + "x" + window.height() + " (" + gpuVendor + ")",
+                gpuName,
+                glVersion,
+                "",
+                "_Bloc visé",
+                hasTarget ? Block.byId(world.blockId(target.x, target.y, target.z)).displayName() : "aucun",
+                hasTarget ? target.x + " " + target.y + " " + target.z : "",
         };
 
-        text.begin(window.width(), window.height());
+        int scale = TextRenderer.autoScale(window.width(), window.height());
+        text.begin(window.width(), window.height(), scale);
         int lineHeight = text.lineHeight();
+        int margin = 2 * scale;
         for (int i = 0; i < left.length; i++) {
-            if (left[i].isEmpty()) continue;
-            int top = 4 + i * lineHeight;
-            text.rect(2, top, text.width(left[i]) + 6, lineHeight, PANEL_COLOR);
-            text.text(left[i], 5, top, i == 0 ? TITLE_COLOR : TEXT_COLOR);
+            debugLine(left[i], margin, margin + i * lineHeight, scale);
         }
+        int shift = 0;
         for (int i = 0; i < right.length; i++) {
-            int width = text.width(right[i]);
-            int left0 = window.width() - width - 5;
-            int top = 4 + i * lineHeight;
-            text.rect(left0 - 3, top, width + 6, lineHeight, PANEL_COLOR);
-            text.text(right[i], left0, top, TEXT_COLOR);
+            String line = right[i].startsWith("_") ? right[i].substring(1) : right[i];
+            int lineX = window.width() - margin - text.width(line) + scale;
+            while (!line.isEmpty() && i + shift < left.length
+                    && margin + text.width(left[i + shift]) + 6 * scale > lineX - scale) {
+                shift++;
+            }
+            int top = margin + (i + shift) * lineHeight;
+            debugLine(line, lineX, top, scale);
+            if (right[i].startsWith("_")) {
+                text.rect(lineX, top + 8 * scale, text.width(line) - scale, scale, DEBUG_TEXT);
+            }
         }
         text.end();
     }
 
-    /** 1234567 devient "1 234 567". */
+    private void debugLine(String line, int x, int top, int scale) {
+        if (line.isEmpty()) {
+            return;
+        }
+        text.rect(x - scale, top, text.width(line) + scale, text.lineHeight(), DEBUG_PANEL);
+        text.text(line, x, top, DEBUG_TEXT, false);
+    }
+
     private static String grouped(long value) {
         return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
     }
 
-    private static String compass(float yawDegrees) {
-        String[] names = {"nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"};
-        return names[Math.round(yawDegrees / 45f) % 8];
+    private static String facing(float yawDegrees) {
+        String[] names = {"nord (vers -Z)", "est (vers +X)", "sud (vers +Z)", "ouest (vers -X)"};
+        return names[Math.round(yawDegrees / 90f) % 4];
     }
 
     private String heldText() {
