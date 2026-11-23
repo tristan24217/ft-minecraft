@@ -7,6 +7,7 @@ import ftminecraft.client.render.OverlayRenderer;
 import ftminecraft.client.render.SceneTarget;
 import ftminecraft.client.render.ShadowMap;
 import ftminecraft.client.render.SkyRenderer;
+import ftminecraft.client.render.TextRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
@@ -95,6 +96,9 @@ public final class Game {
     private boolean screenshotRequested;
     private double lastFps;
     private double lastFrameMs;
+    private TextRenderer text;
+    private boolean debugVisible;
+    private String gpuName = "?";
     private float fov = BASE_FOV;
 
     // Bloc visé au centre de l'écran.
@@ -175,6 +179,7 @@ public final class Game {
         skyRenderer = new SkyRenderer();
         shadowMap = new ShadowMap();
         scene = new SceneTarget();
+        text = new TextRenderer();
         ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
         generator = new TerrainGenerator(options.seed());
@@ -257,6 +262,7 @@ public final class Game {
         System.out.println("[ft_minecraft] GLSL     : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
         System.out.println("[ft_minecraft] Fabricant: " + glGetString(GL_VENDOR));
         System.out.println("[ft_minecraft] GPU      : " + renderer);
+        gpuName = renderer == null ? "?" : renderer;
         System.out.println("[ft_minecraft] Fenêtre  : " + window.width() + "x" + window.height());
 
         String lower = renderer == null ? "" : renderer.toLowerCase(Locale.ROOT);
@@ -296,6 +302,7 @@ public final class Game {
             System.out.println("[ft_minecraft] vsync " + (window.vsync() ? "activée" : "désactivée"));
         }
         if (input.wasPressed(GLFW_KEY_F3)) {
+            debugVisible = !debugVisible;
             System.out.println(statsLine());
         }
         if (input.wasPressed(GLFW_KEY_F11)) {
@@ -527,6 +534,9 @@ public final class Game {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
         overlay.drawCrosshair(window.width(), window.height());
+        if (debugVisible) {
+            drawDebugOverlay();
+        }
         scene.blitToScreen();
     }
 
@@ -541,6 +551,77 @@ public final class Game {
         Block above = Block.byId(world.blockId(x, y + 1, z));
         boolean lowered = above != Block.WATER && !above.opaque;
         return !lowered || camera.position.y - y < 0.875;
+    }
+
+    private static final int TEXT_COLOR = 0xFFE0E0E0;
+    private static final int TITLE_COLOR = 0xFFFFFF55;
+    private static final int PANEL_COLOR = 0x90000000;
+
+    /** Informations de debug à l'écran */
+    private void drawDebugOverlay() {
+        int x = (int) Math.floor(player.position.x);
+        int y = (int) Math.floor(player.position.y);
+        int z = (int) Math.floor(player.position.z);
+        float yaw = Math.floorMod(Math.round(camera.yawDegrees()), 360);
+        String[] left = {
+                String.format(Locale.ROOT, "ft_minecraft  %.0f FPS (%.2f ms)  vsync %s",
+                        lastFps, lastFrameMs, window.vsync() ? "on" : "off"),
+                "Triangles : " + grouped(worldRenderer.drawnTriangles()) + "   Cubes : " + grouped(worldRenderer.drawnCubes()),
+                "Chunks : " + worldRenderer.drawnChunks() + " dessinés, " + worldRenderer.meshCount() + " maillés, "
+                        + streamer.loadedChunks() + " chargés",
+                String.format(Locale.ROOT, "En cours : %d générations, %d maillages, %d envois GPU (%.0f µs en moyenne)",
+                        streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
+                        streamer.averageUploadMicros()),
+                "Ombres : " + (shadowsEnabled ? worldRenderer.shadowChunks() + " chunks" : "désactivées")
+                        + "   Occlusion ambiante : " + (ambientOcclusionEnabled ? "oui" : "non"),
+                "",
+                String.format(Locale.ROOT, "XYZ : %.3f / %.3f / %.3f", player.position.x, player.position.y, player.position.z),
+                "Bloc : " + x + " " + y + " " + z + "   Chunk : " + (x >> Chunk.SIZE_BITS) + " " + (z >> Chunk.SIZE_BITS),
+                String.format(Locale.ROOT, "Regard : %.0f° %.0f° (%s)", yaw, camera.pitchDegrees(), compass(yaw)),
+                "Biome : " + currentBiome().label + "   État : " + playerState(),
+                "Heure : " + day.clock(),
+                "",
+                hasTarget ? "Visé : " + Block.byId(world.blockId(target.x, target.y, target.z)).displayName()
+                        + " en " + target.x + " " + target.y + " " + target.z : "Visé : rien",
+                heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1),
+        };
+        Runtime runtime = Runtime.getRuntime();
+        long usedMb = (runtime.totalMemory() - runtime.freeMemory()) >> 20;
+        String[] right = {
+                "Java " + System.getProperty("java.version"),
+                "Mémoire : " + usedMb + " / " + (runtime.maxMemory() >> 20) + " Mo",
+                "GPU : " + gpuName,
+                "Fenêtre : " + window.width() + " x " + window.height(),
+                "Graine : " + generator.seed(),
+                "Objets au sol : " + droppedItems.count(),
+        };
+
+        text.begin(window.width(), window.height());
+        int lineHeight = text.lineHeight();
+        for (int i = 0; i < left.length; i++) {
+            if (left[i].isEmpty()) continue;
+            int top = 4 + i * lineHeight;
+            text.rect(2, top, text.width(left[i]) + 6, lineHeight, PANEL_COLOR);
+            text.text(left[i], 5, top, i == 0 ? TITLE_COLOR : TEXT_COLOR);
+        }
+        for (int i = 0; i < right.length; i++) {
+            int width = text.width(right[i]);
+            int left0 = window.width() - width - 5;
+            int top = 4 + i * lineHeight;
+            text.rect(left0 - 3, top, width + 6, lineHeight, PANEL_COLOR);
+            text.text(right[i], left0, top, TEXT_COLOR);
+        }
+        text.end();
+    }
+
+    /** 1234567 devient "1 234 567". */
+    private static String grouped(long value) {
+        return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
+    }
+
+    private static String compass(float yawDegrees) {
+        String[] names = {"nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"};
+        return names[Math.round(yawDegrees / 45f) % 8];
     }
 
     private String heldText() {
@@ -619,6 +700,7 @@ public final class Game {
             if (overlay != null) overlay.delete();
             if (ambientOcclusion != null) ambientOcclusion.delete();
             if (clouds != null) clouds.delete();
+            if (text != null) text.delete();
             if (scene != null) scene.delete();
             if (shadowMap != null) shadowMap.delete();
             if (skyRenderer != null) skyRenderer.delete();

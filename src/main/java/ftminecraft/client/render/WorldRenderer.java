@@ -39,12 +39,14 @@ public final class WorldRenderer {
 
     private int drawnChunks;
     private long drawnTriangles;
+    private long drawnCubes;
 
     /** Installe le maillage d'un chunk. */
-    public void setMesh(Chunk chunk, int[] vertices, int vertexCount, int opaqueCount) {
+    public void setMesh(Chunk chunk, int[] vertices, int vertexCount, int opaqueCount, int cubeCount) {
         removeMesh(chunk.key());
         if (vertexCount > 0) {
-            meshes.put(chunk.key(), new ChunkMesh(chunk.cx, chunk.cz, chunk.topY(), vertices, vertexCount, opaqueCount));
+            meshes.put(chunk.key(), new ChunkMesh(chunk.cx, chunk.cz, chunk.topY(), vertices, vertexCount, opaqueCount,
+                    cubeCount));
         }
     }
 
@@ -105,6 +107,7 @@ public final class WorldRenderer {
 
         drawnChunks = 1;
         drawnTriangles = 0;
+        drawnCubes = 0;
         visibleWater.clear();
         float maxDistance = renderDistance + CHUNK_HALF_DIAGONAL;
         float maxDistanceSquared = maxDistance * maxDistance;
@@ -128,6 +131,7 @@ public final class WorldRenderer {
             mesh.drawOpaque();
             drawnChunks++;
             drawnTriangles += mesh.triangleCount();
+            drawnCubes += mesh.cubeCount();
             if (mesh.hasWater()) {
                 mesh.sortDistance = distanceSquared;
                 visibleWater.add(mesh);
@@ -190,10 +194,11 @@ public final class WorldRenderer {
     }
 
     public int meshCount() { return meshes.size(); }
-    /** Chunks réellement dessinés à la dernière image, après culling. */
+    /** Chunks réellement dessinés à la dernière image. */
     public int drawnChunks() { return drawnChunks; }
     public int shadowChunks() { return shadowChunks; }
     public long drawnTriangles() { return drawnTriangles; }
+    public long drawnCubes() { return drawnCubes; }
 
     public void delete() {
         for (ChunkMesh mesh : meshes.values()) {

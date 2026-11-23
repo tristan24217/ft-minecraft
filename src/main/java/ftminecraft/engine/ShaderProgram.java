@@ -80,6 +80,10 @@ public final class ShaderProgram {
         glUniform3f(location(name), v.x(), v.y(), v.z());
     }
 
+    public void setVec2(String name, float x, float y) {
+        glUniform2f(location(name), x, y);
+    }
+
     public void setVec3(String name, float x, float y, float z) {
         glUniform3f(location(name), x, y, z);
     }

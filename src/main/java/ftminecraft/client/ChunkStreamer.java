@@ -24,7 +24,8 @@ public final class ChunkStreamer {
     /** Temps maximal passé par image à envoyer des maillages au GPU. */
     private static final long UPLOAD_BUDGET_NANOS = 3_000_000L;
 
-    private record MeshResult(Chunk chunk, int revision, int[] vertices, int vertexCount, int opaqueCount) {}
+    private record MeshResult(Chunk chunk, int revision, int[] vertices, int vertexCount, int opaqueCount,
+                              int cubeCount) {}
 
     private final World world;
     private final TerrainGenerator generator;
@@ -156,7 +157,8 @@ public final class ChunkStreamer {
                 workLeft = true;
             } else {
                 long start = System.nanoTime();
-                renderer.setMesh(chunk, result.vertices(), result.vertexCount(), result.opaqueCount());
+                renderer.setMesh(chunk, result.vertices(), result.vertexCount(), result.opaqueCount(),
+                        result.cubeCount());
                 uploadNanos += System.nanoTime() - start;
                 uploadCount++;
                 meshed.add(chunk.key());
@@ -222,7 +224,8 @@ public final class ChunkStreamer {
                 ChunkMesher mesher = meshers.get();
                 mesher.build(chunk, xPos, xNeg, zPos, zNeg);
                 int[] vertices = Arrays.copyOf(mesher.vertices(), mesher.vertexCount());
-                meshedResults.add(new MeshResult(chunk, revision, vertices, vertices.length, mesher.opaqueCount()));
+                meshedResults.add(new MeshResult(chunk, revision, vertices, vertices.length, mesher.opaqueCount(),
+                        mesher.cubeCount()));
             } catch (Throwable t) {
                 System.err.println("[ft_minecraft] Maillage du chunk " + chunk.cx + "," + chunk.cz
                         + " impossible : " + t);

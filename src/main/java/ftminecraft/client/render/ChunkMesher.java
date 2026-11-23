@@ -62,6 +62,7 @@ public final class ChunkMesher {
     private int[] water = new int[1 << 12];
     private int waterCount;
     private int opaqueCount;
+    private int cubeCount;
 
     /**
      * Reconstruit le maillage du chunk.
@@ -69,6 +70,7 @@ public final class ChunkMesher {
     public void build(Chunk chunk, Chunk xPos, Chunk xNeg, Chunk zPos, Chunk zNeg) {
         count = 0;
         waterCount = 0;
+        cubeCount = 0;
         int last = Chunk.SIZE - 1;
         int topY = chunk.topY();
         boolean oresOnly = xray;
@@ -87,12 +89,17 @@ public final class ChunkMesher {
                         quad(x, y, z, 6, layer, BACK_TRIANGLE_CORNERS);
                         quad(x, y, z, 7, layer, TRIANGLE_CORNERS);
                         quad(x, y, z, 7, layer, BACK_TRIANGLE_CORNERS);
+                        cubeCount++;
                         continue;
                     }
                     boolean lowered = false;
+                    int emittedBefore = count + waterCount;
                     if (id == WATER) {
                         int above = y + 1 < Chunk.HEIGHT ? chunk.get(x, y + 1, z) : 0;
                         lowered = above != WATER && !OPAQUE[above];
+                    }
+                    if (count + waterCount > emittedBefore) {
+                        cubeCount++;
                     }
                     for (int face = 0; face < 6; face++) {
                         int nx = x + DX[face];
@@ -166,4 +173,6 @@ public final class ChunkMesher {
     public int[] vertices() { return vertices; }
     public int vertexCount() { return count; }
     public int opaqueCount() { return opaqueCount; }
+    /** Blocs affichés (plantes comprises). */
+    public int cubeCount() { return cubeCount; }
 }
