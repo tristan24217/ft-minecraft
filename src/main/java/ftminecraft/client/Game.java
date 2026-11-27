@@ -98,6 +98,8 @@ public final class Game {
     private double lastFrameMs;
     private TextRenderer text;
     private boolean debugVisible;
+    private Hud hud;
+    private boolean hudVisible = true;
     private String gpuName = "?";
     private String gpuVendor = "?";
     private String glVersion = "?";
@@ -184,6 +186,7 @@ public final class Game {
         text = new TextRenderer();
         ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
+        hud = new Hud(text, itemRenderer, worldRenderer);
         generator = new TerrainGenerator(options.seed());
         edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
         System.out.println("[ft_minecraft] Sauvegarde : " + edits.directory().toAbsolutePath());
@@ -220,8 +223,8 @@ public final class Game {
                 + " | G = aller au biome suivant"
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Échap = libérer la souris puis quitter"
-                + " | V vsync | F2 capture d'écran | F3 stats dans le terminal | F11 plein écran"
-                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres | K occlusion ambiante");
+                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres | K occlusion ambiante"
+                + " | V vsync | F1 masquer l'interface | F2 capture d'écran | F3 écran de debug | F11 plein écran");
     }
 
     /**
@@ -312,6 +315,9 @@ public final class Game {
         }
         if (input.wasPressed(GLFW_KEY_F11)) {
             window.toggleFullscreen();
+        }
+        if (input.wasPressed(GLFW_KEY_F1)) {
+            hudVisible = !hudVisible;
         }
         if (input.wasPressed(GLFW_KEY_F2)) {
             screenshotRequested = true;
@@ -538,7 +544,10 @@ public final class Game {
         if (hasTarget) {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
-        overlay.drawCrosshair(window.width(), window.height());
+        if (hudVisible) {
+            overlay.drawCrosshair(window.width(), window.height());
+            hud.draw(inventory, window.width(), window.height(), glfwGetTime());
+        }
         if (debugVisible) {
             drawDebugOverlay();
         }
@@ -656,12 +665,7 @@ public final class Game {
     }
 
     private void updateTitle() {
-        window.setTitle(String.format(Locale.ROOT,
-                "%s | %.0f FPS (%.2f ms) | vsync %s | %s | %s | %s | %s | chunks %d/%d | %d triangles | pos %.1f %.1f %.1f | regard %.0f° %.0f°",
-                TITLE, lastFps, lastFrameMs, window.vsync() ? "on" : "off", day.clock(), heldText(), currentBiome().label, playerState(),
-                worldRenderer.drawnChunks(), streamer.loadedChunks(), worldRenderer.drawnTriangles(),
-                player.position.x, player.position.y, player.position.z,
-                camera.yawDegrees(), camera.pitchDegrees()));
+        window.setTitle(String.format(Locale.ROOT, "%s | %.0f FPS", TITLE, lastFps));
     }
 
     /** Statistiques de la fenêtre. */

@@ -138,6 +138,26 @@ public final class ItemRenderer {
         glBindVertexArray(0);
     }
 
+    public void renderIcon(Block block, float centerX, float centerY, float size, int screenWidth, int screenHeight) {
+        transform.setOrtho(0, screenWidth, screenHeight, 0, -1000, 1000)
+                .translate(centerX, centerY, 0);
+        if (block.plant) {
+            float narrow = size / (float) Math.sqrt(2);
+            transform.scale(narrow, -size, narrow);
+        } else {
+            transform.scale(size, -size, size)
+                    .rotateX((float) Math.toRadians(30));
+        }
+        transform.rotateY((float) Math.toRadians(45));
+        shader.bind();
+        shader.setMat4("uTransform", transform);
+        shader.setFloat("uBrightness", 1f);
+        glBindVertexArray(vao);
+        int id = block.ordinal();
+        glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
+        glBindVertexArray(0);
+    }
+
     public void delete() {
         glDeleteVertexArrays(vao);
         glDeleteBuffers(vbo);

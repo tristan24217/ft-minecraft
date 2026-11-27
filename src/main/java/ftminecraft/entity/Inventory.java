@@ -13,7 +13,7 @@ public final class Inventory {
 
     public static final int SIZE = 36;
     public static final int HOTBAR_SIZE = 9;
-    public static final int MAX_STACK = 36;
+    public static final int MAX_STACK = 64;
 
     private final Block[] blocks = new Block[SIZE];
     private final int[] counts = new int[SIZE];
