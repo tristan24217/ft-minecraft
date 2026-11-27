@@ -15,6 +15,10 @@ import ftminecraft.entity.DroppedItems;
 import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
+import ftminecraft.net.Connection;
+import ftminecraft.net.LocalConnection;
+import ftminecraft.net.Message;
+import ftminecraft.server.Server;
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
 import ftminecraft.world.Raycast;
@@ -49,10 +53,10 @@ public final class Game {
     private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
     private static final double REACH = 5.0;
     private static final double ACTION_INTERVAL = 0.22;
-    private static final double AUTOSAVE_INTERVAL = 10.0;
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
-    private static final double FAST_TIME_SPEED = 60; // Accélération du temps quand on appuie sur T
+    private static final double SNAPSHOT_INTERVAL = 10.0; // état complet du joueur envoyé au serveur
+    private static final double MOVE_INTERVAL = 1.0 / Server.TICKS_PER_SECOND; // position envoyée au serveur
     // Sous l'eau : brouillard bleu et court, on ne voit qu'à quelques blocs.
     private static final Vector3f WATER_FOG_COLOR = new Vector3f(0.09f, 0.24f, 0.50f);
     private static final float WATER_FOG_START = 0f;
@@ -63,7 +67,7 @@ public final class Game {
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
                           double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven,
-                          double startHour) {}
+                          double startHour, String name) {}
 
     private final Options options;
 
@@ -75,8 +79,12 @@ public final class Game {
     private final Camera camera = new Camera();
     private TerrainGenerator generator;
     private WorldEdits edits;
-    private PlayerSave playerSave;
-    private double autosaveTimer;
+    private Server localServer;
+    private Connection connection;  // liaison avec le serveur
+    private double snapshotTimer;
+    private double moveTimer;
+    private boolean fastTimeRequested;
+    private double timeSpeed = 1;
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
     private OverlayRenderer overlay;
@@ -187,14 +195,26 @@ public final class Game {
         ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
-        generator = new TerrainGenerator(options.seed());
-        edits = new WorldEdits(Path.of("saves", "seed_" + generator.seed()));
-        System.out.println("[ft_minecraft] Sauvegarde : " + edits.directory().toAbsolutePath());
-        clouds = new CloudRenderer(generator.seed());
-        streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
+        // Un serveur dans le même programme, à qui l'on parle exactement comme à un serveur distant
+        localServer = new Server(options.seed(), Path.of("saves", "seed_" + options.seed()), options.startHour() / 24);
+        localServer.start();
+        LocalConnection[] link = LocalConnection.pair();
+        connection = link[0];
+        localServer.accept(link[1]);
+        connection.send(new Message.Hello(options.name()));
+        Message.Welcome welcome = waitForWelcome();
 
-        playerSave = new PlayerSave(edits.directory().resolve("player.dat"));
-        PlayerSave.State saved = playerSave.load(inventory);
+        generator = new TerrainGenerator(welcome.seed());
+        System.out.println("[ft_minecraft] Graine   : " + generator.seed());
+        clouds = new CloudRenderer(generator.seed());
+        edits = new WorldEdits(null);
+        streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
+        day.setTime(welcome.time());
+
+        PlayerSave.State saved = welcome.saved();
+        if (welcome.inventory() != null) {
+            inventory.fromBytes(welcome.inventory()); // l'inventaire est toujours repris
+        }
         if (saved != null && !options.positionGiven()) {
             // Reprise de la partie précédente.
             player.teleport(saved.x(), saved.y(), saved.z());
@@ -216,6 +236,7 @@ public final class Game {
             camera.rotate((float) Math.toRadians(options.startYaw()), (float) Math.toRadians(options.startPitch()));
         }
         followPlayer();
+        sendMove();
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
                 + " | clic gauche casser | clic droit poser | 1 à 9 ou molette = choisir le bloc en main"
@@ -257,6 +278,70 @@ public final class Game {
         return generator.biomeAt((int) Math.floor(camera.position.x), (int) Math.floor(camera.position.z));
     }
 
+    /** Attend la réponse du serveur à Hello. */
+    private Message.Welcome waitForWelcome() {
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (System.nanoTime() < deadline) {
+            Message message = connection.poll();
+            if (message instanceof Message.Welcome welcome) {
+                return welcome;
+            }
+            if (message == null) {
+                try {
+                    Thread.sleep(1);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        throw new IllegalStateException("Le serveur n'a pas répondu");
+    }
+
+    /** Traite tout ce que le serveur a envoyé depuis la dernière image. */
+    private void receiveMessages() {
+        Message message;
+        while ((message = connection.poll()) != null) {
+            if (message instanceof Message.BlockChanged changed) {
+                Block block = Block.byId(changed.block());
+                edits.record(changed.x(), changed.y(), changed.z(), block);
+                if (world.setBlock(changed.x(), changed.y(), changed.z(), block)) {
+                    streamer.blockChanged(changed.x(), changed.z());
+                }
+            } else if (message instanceof Message.ChunkEdits chunkEdits) {
+                applyChunkEdits(chunkEdits);
+            } else if (message instanceof Message.TimeSync sync) {
+                day.setTime(sync.time());
+                timeSpeed = sync.speed();
+            }
+        }
+    }
+
+    /**
+     * Modifications d'un chunk reçues du serveur.
+     */
+    private void applyChunkEdits(Message.ChunkEdits message) {
+        edits.putChunk(message.cx(), message.cz(), message.indices(), message.blocks());
+        Chunk chunk = world.chunk(message.cx(), message.cz());
+        if (chunk != null) {
+            for (int i = 0; i < message.indices().length; i++) {
+                chunk.setByIndex(message.indices()[i], Block.byId(message.blocks()[i]));
+            }
+            streamer.chunkChanged(message.cx(), message.cz());
+        }
+    }
+
+    private void sendMove() {
+        connection.send(new Message.PlayerMove(player.position.x, player.position.y, player.position.z,
+                camera.yaw(), camera.pitch()));
+    }
+
+    private void sendSnapshot() {
+        connection.send(new Message.PlayerSnapshot(new PlayerSave.State(player.position.x, player.position.y,
+                player.position.z, camera.yaw(), camera.pitch(), player.isFlying(), player.isNoclip()),
+                inventory.toBytes()));
+    }
+
     private void logEnvironment() {
         String renderer = glGetString(GL_RENDERER);
         System.out.println("[ft_minecraft] Java     : " + System.getProperty("java.version")
@@ -281,6 +366,7 @@ public final class Game {
     }
 
     private void update(float dt) {
+        receiveMessages();
         if (input.wasPressed(GLFW_KEY_ESCAPE)) {
             if (input.isCaptured()) {
                 input.setCaptured(false);
@@ -336,7 +422,13 @@ public final class Game {
             player.setFlying(!player.isFlying());
             System.out.println("[ft_minecraft] vol " + (player.isFlying() ? "activé" : "désactivé"));
         }
-        day.advance(dt, input.isDown(GLFW_KEY_T) ? FAST_TIME_SPEED : 1);
+        // Demande d'accélération du temps au serveur.
+        boolean fastTime = input.isDown(GLFW_KEY_T);
+        if (fastTime != fastTimeRequested) {
+            fastTimeRequested = fastTime;
+            connection.send(new Message.TimeSpeed(fastTime));
+        }
+        day.advance(dt, timeSpeed);
         if (input.wasPressed(GLFW_KEY_O)) {
             shadowsEnabled = !shadowsEnabled;
             System.out.println("[ft_minecraft] ombres " + (shadowsEnabled ? "activées" : "désactivées"));
@@ -376,17 +468,16 @@ public final class Game {
         }
         droppedItems.update(world, player, inventory, dt);
 
-        autosaveTimer += dt;
-        if (autosaveTimer >= AUTOSAVE_INTERVAL) {
-            autosaveTimer = 0;
-            edits.saveDirty();
-            savePlayer();
+        moveTimer += dt;
+        if (moveTimer >= MOVE_INTERVAL) {
+            moveTimer = 0;
+            sendMove();
         }
-    }
-
-    private void savePlayer() {
-        playerSave.save(new PlayerSave.State(player.position.x, player.position.y, player.position.z,
-                camera.yaw(), camera.pitch(), player.isFlying(), player.isNoclip()), inventory);
+        snapshotTimer += dt;
+        if (snapshotTimer >= SNAPSHOT_INTERVAL) {
+            snapshotTimer = 0;
+            sendSnapshot(); // le serveur le sauvegarde avec le reste
+        }
     }
 
     /** Enregistrement de la modification. */
@@ -396,6 +487,7 @@ public final class Game {
         }
         edits.record(x, y, z, block);
         streamer.blockChanged(x, z);
+        connection.send(new Message.SetBlock(x, y, z, block.id()));
         return true;
     }
 
@@ -487,10 +579,6 @@ public final class Game {
         }
         if (held.plant && !Block.byId(world.blockId(x, y - 1, z)).isSolid()) {
             return; // une plante a besoin d'un sol
-        }
-        if (world.setBlock(x, y, z, held)) {
-            inventory.removeHeld();
-            streamer.blockChanged(x, z);
         }
         if (changeBlock(x, y, z, held)) {
             inventory.removeHeld();
@@ -721,10 +809,13 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown();
-            if (edits != null) {
-                System.out.println("[ft_minecraft] " + edits.saveDirty() + " chunk(s) modifié(s) sauvegardé(s)");
+            if (connection != null && edits != null) {
+                sendSnapshot(); // dernier état du joueur
+                connection.send(new Message.Bye());
             }
-            if (playerSave != null) savePlayer();
+            if (localServer != null) {
+                localServer.stop(); // attend sa dernière sauvegarde
+            }
             if (itemRenderer != null) itemRenderer.delete();
             if (overlay != null) overlay.delete();
             if (ambientOcclusion != null) ambientOcclusion.delete();

@@ -26,9 +26,25 @@ public final class WorldEdits {
     // Clé du chunk -> (indice du bloc dans le chunk -> identifiant du bloc)
     private final Map<Long, Map<Integer, Byte>> edits = new HashMap<>();
     private final Set<Long> dirty = new HashSet<>();
+    private final Set<Long> onDisk = new HashSet<>();
 
     public WorldEdits(Path directory) {
         this.directory = directory;
+        // Liste des chunks déjà modifiés lors des parties précédentes
+        if (directory != null && Files.isDirectory(directory)) {
+            try (var files = Files.list(directory)) {
+                files.forEach(file -> {
+                    String[] parts = file.getFileName().toString().split("\\.");
+                    if (parts.length == 3 && parts[2].equals("edits")) {
+                        try {
+                            onDisk.add(Chunk.key(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                });
+            } catch (IOException e) {
+                System.err.println("[ft_minecraft] Lecture de " + directory + " impossible : " + e);
+            }
+        }
     }
 
     public Path directory() {
@@ -52,9 +68,29 @@ public final class WorldEdits {
         }
     }
 
+    /** Ce chunk a-t-il au moins une modification ? */
+    public synchronized boolean hasEdits(int cx, int cz) {
+        Map<Integer, Byte> chunkEdits = edits.get(Chunk.key(cx, cz));
+        return chunkEdits != null ? !chunkEdits.isEmpty() : onDisk.contains(Chunk.key(cx, cz));
+    }
+
+    /** Copie des modifications d'un chunk. */
+    public synchronized Map<Integer, Byte> chunkEdits(int cx, int cz) {
+        return new HashMap<>(loaded(cx, cz));
+    }
+
+    /** Ajoute des modifications reçues pour un chunk (indices et blocs deux à deux). */
+    public synchronized void putChunk(int cx, int cz, int[] indices, byte[] blocks) {
+        Map<Integer, Byte> chunkEdits = loaded(cx, cz);
+        for (int i = 0; i < indices.length; i++) {
+            chunkEdits.put(indices[i], blocks[i]);
+        }
+    }
+
     /** Écrit sur le disque les chunks modifiés depuis la dernière sauvegarde. */
     public synchronized int saveDirty() {
-        if (dirty.isEmpty()) {
+        if (dirty.isEmpty() || directory != null) {
+            dirty.clear();
             return 0;
         }
         int saved = 0;
@@ -88,6 +124,9 @@ public final class WorldEdits {
 
     private Map<Integer, Byte> read(int cx, int cz) {
         Map<Integer, Byte> result = new HashMap<>();
+        if (directory == null) {
+            return result;
+        }
         Path file = file(cx, cz);
         if (!Files.isRegularFile(file)) {
             return result;

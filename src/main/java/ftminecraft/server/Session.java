@@ -1,0 +1,29 @@
+package ftminecraft.server;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import ftminecraft.entity.Inventory;
+import ftminecraft.entity.PlayerSave;
+import ftminecraft.net.Connection;
+
+/** Ce que le serveur sait d'un client connecté. */
+public class Session {
+    
+    final Connection connection;
+    String name;
+    boolean welcomed;
+    PlayerSave save;
+    PlayerSave.State state; // dernière position connue
+    final Inventory inventory = new Inventory();
+    boolean fastTime;
+
+    // Chunks dont les modifications ont déjà été envoyées.
+    final Set<Long> sentChunks = new HashSet<>();
+    long chunkX = Long.MIN_VALUE;
+    long chunkZ = Long.MIN_VALUE;
+
+    Session(Connection connection) {
+        this.connection = connection;
+    }
+}

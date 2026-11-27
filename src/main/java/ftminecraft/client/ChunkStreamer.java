@@ -136,6 +136,7 @@ public final class ChunkStreamer {
         while ((chunk = generated.poll()) != null) {
             generating.remove(chunk.key());
             if (withinRadius(chunk.cx, chunk.cz, unloadRadius)) {
+                edits.applyTo(chunk);
                 world.put(chunk);
                 workLeft = true;
             }
@@ -207,9 +208,7 @@ public final class ChunkStreamer {
     private void submitGeneration(int cx, int cz) {
         workers.execute(() -> {
             try {
-                Chunk chunk = generator.generate(cx, cz);
-                edits.applyTo(chunk); // Les modifications sont par dessus le terrain
-                generated.add(chunk);
+                generated.add(generator.generate(cx, cz));
             } catch (Throwable t) {
                 System.err.println("[ft_minecraft] Génération du chunk " + cx + "," + cz + " impossible : " + t);
                 t.printStackTrace();
@@ -246,6 +245,16 @@ public final class ChunkStreamer {
         if (localX == Chunk.SIZE - 1) invalidate(cx + 1, cz);
         if (localZ == 0) invalidate(cx, cz - 1);
         if (localZ == Chunk.SIZE - 1) invalidate(cx, cz + 1);
+        workLeft = true;
+    }
+
+    /** Tout un chunk a changé : lui et ses quatre voisins sont remaillés. */
+    public void chunkChanged(int cx, int cz) {
+        invalidate(cx, cz);
+        invalidate(cx + 1, cz);
+        invalidate(cx - 1, cz);
+        invalidate(cx, cz + 1);
+        invalidate(cx, cz - 1);
         workLeft = true;
     }
 

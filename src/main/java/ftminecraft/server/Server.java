@@ -1,0 +1,274 @@
+package ftminecraft.server;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.locks.LockSupport;
+
+import ftminecraft.client.DayCycle;
+import ftminecraft.entity.PlayerSave;
+import ftminecraft.net.Connection;
+import ftminecraft.net.Message;
+import ftminecraft.world.Block;
+import ftminecraft.world.Chunk;
+import ftminecraft.world.WorldEdits;
+
+/**
+ * Le serveur : il fait autorité sur le monde partagé. Il garde et sauvegarde les blocs modifiés et
+ * les joueurs, fait avancer l'heure, et prévient chaque client de ce qui change.
+ */
+public final class Server {
+    
+    public static final int TICKS_PER_SECOND = 20;
+    private static final double TICK = 1.0 / TICKS_PER_SECOND;
+    private static final int EDIT_RADIUS = 20; // chunks autour du joueur dont on envoie les changements
+    private static final double FAST_TIME_SPEED = 60;
+    private static final int TIME_SYNC_TICKS = TICKS_PER_SECOND; // heure renvoyée une fois par seconde
+    private static final int AUTOSAVE_TICKS = 10 * TICKS_PER_SECOND;
+
+    private final long seed;
+    private final Path directory;
+    private final WorldEdits edits;
+    private final Queue<Connection> incoming = new ConcurrentLinkedQueue<>();
+    private final List<Session> sessions = new ArrayList<>();
+    private double time;
+    private long ticks;
+
+    private Thread thread;
+    private volatile boolean running;
+
+    public Server(long seed, Path directory, double startTime) {
+        this.seed = seed;
+        this.directory = directory;
+        this.edits = new WorldEdits(directory);
+        this.time = startTime - Math.floor(startTime);
+    }
+
+    public void start() {
+        running = true;
+        thread = new Thread(this::run, "Serveur");
+        thread.start();
+        System.out.println("[serveur] Démarré, graine " + seed + ", sauvegarde dans " + directory.toAbsolutePath());
+    }
+
+    /** Accueil d'un nouveau client */
+    public void accept(Connection connection) {
+        incoming.add(connection);
+    }
+
+    /** Arrête le serveur après un dernier tour et sauvegarde tout */
+    public void stop() {
+        running = false;
+        if (thread != null) {
+            try {
+                thread.join(5000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    public void run() {
+        long next = System.nanoTime();
+        try {
+            while (running) {
+                tick();
+                next += (long) (TICK * 1e9);
+                long wait = next - System.nanoTime();
+                if (wait > 0) {
+                    LockSupport.parkNanos(wait);
+                } else if (wait < -1_000_000_000L) {
+                    next = System.nanoTime();
+                }
+            }
+            tick();
+        } catch (Throwable t) {
+            System.err.println("[serveur] Erreur : " + t);
+            t.printStackTrace();
+        } finally {
+            saveAll();
+            System.out.println("[serveur] Arrêté");
+        }
+    }
+    
+    private void tick() {
+        ticks++;
+        Connection connection;
+        while ((connection = incoming.poll()) != null) {
+            sessions.add(new Session(connection));
+        }
+
+        for (Session session : sessions) {
+            Message message;
+            while ((message = session.connection.poll()) != null) {
+                handle(session, message);
+            }
+        }
+        // Pour les clients qui s'en vont, on sauvegarde leur joueur une dernière fois.
+        Iterator<Session> it = sessions.iterator();
+        while (it.hasNext()) {
+            Session session = it.next();
+            if (!session.connection.isOpen()) {
+                savePlayer(session);
+                it.remove();
+                if (session.name != null) {
+                    System.out.println("[serveur] " + session.name + " est parti");
+                }
+            }
+        }
+
+        time += TICK * timeSpeed() / DayCycle.DAY_LENGTH;
+        time -= Math.floor(time);
+        if (ticks % TIME_SYNC_TICKS == 0) {
+            broadcast(new Message.TimeSync(time, timeSpeed()), null);
+        }
+        if (ticks % AUTOSAVE_TICKS == 0) {
+            saveAll();
+        }
+    }
+
+    private double timeSpeed() {
+        for (Session session : sessions) {
+            if (session.fastTime) {
+                return FAST_TIME_SPEED;
+            }
+        }
+        return 1;
+    }
+
+    private void handle(Session session, Message message) {
+        if (message instanceof Message.Hello hello) {
+            welcome(session, hello.name());
+        } else if (!session.welcomed) {
+            return; // rien n'est accepté avant le message Hello
+        } else if (message instanceof Message.PlayerMove move) {
+            PlayerSave.State old = session.state;
+            session.state = new PlayerSave.State(move.x(), move.y(), move.z(), move.yaw(), move.pitch(),
+                    old != null && old.flying(), old != null && old.noclip());
+            sendEditsAround(session, move.x(), move.z());
+        } else if (message instanceof Message.PlayerSnapshot snapshot) {
+            session.state = snapshot.state();
+            if (!session.inventory.fromBytes(snapshot.inventory())) {
+                System.err.println("[serveur] Inventaire de " + session.name + " illisible");
+            }
+        } else if (message instanceof Message.SetBlock set) {
+            if ((set.block() & 0xFF) < Block.count() && set.y() >= 0 && set.y() < Chunk.HEIGHT) {
+                edits.record(set.x(), set.y(), set.z(), Block.byId(set.block()));
+                broadcast(new Message.BlockChanged(set.x(), set.y(), set.z(), set.block()), session);
+            }
+        } else if (message instanceof Message.TimeSpeed speed) {
+            session.fastTime = speed.fast();
+            broadcast(new Message.TimeSync(time, timeSpeed()), null);
+        } else if (message instanceof Message.Bye) {
+            session.connection.close();
+        } else {
+            System.err.println("[serveur] Message inattendu d'un client : " + message);
+        }
+    }
+
+    private void welcome(Session session, String requestedName) {
+        session.name = uniqueName(cleanName(requestedName));
+        session.save = new PlayerSave(directory.resolve("players").resolve(session.name + ".dat"));
+        PlayerSave.State saved = session.save.load(session.inventory);
+        Path legacy = directory.resolve("player.dat");
+        if (saved == null && Files.isRegularFile(legacy)) {
+            saved = new PlayerSave(legacy).load(session.inventory);
+        }
+        session.state = saved;
+        session.welcomed = true;
+        session.connection.send(new Message.Welcome(seed, time, saved, session.inventory.toBytes()));
+        System.out.println("[serveur] " + session.name + " a rejoint la partie");
+    }
+
+    /** Pseudo limité aux lettres, chiffres, "_" et "-", 16 caractères max. */
+    private String cleanName(String name) {
+        String clean = name == null ? "" : name.replace("[^A-Za-z0-9_-]", "");
+        if (clean.isEmpty()) {
+            clean = "Joueur";
+        }
+        return clean.length() > 16 ? clean.substring(0, 16) : clean;
+    }
+
+    /** Deux joueurs ne peuvent pas avoir le même pseudo */
+    private String uniqueName(String name) {
+        String candidate = name;
+        for (int n = 2; taken(candidate); n++) {
+            candidate = name + n;
+        }
+        return candidate;
+    }
+
+    private boolean taken(String name) {
+        for (Session session : sessions) {
+            if (name.equals(session.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Envoie au client les modifications des chunks proches qu'il n'a pas encore reçues.
+     */
+    private void sendEditsAround(Session session, double x, double z) {
+        long cx = (long) Math.floor(x) >> Chunk.SIZE_BITS;
+        long cz = (long) Math.floor(z) >> Chunk.SIZE_BITS;
+        if (cx == session.chunkX && cz == session.chunkZ) {
+            return;
+        }
+        session.chunkX = cx;
+        session.chunkZ = cz;
+        for (int dz = -EDIT_RADIUS; dz <= EDIT_RADIUS; dz++) {
+            for (int dx = -EDIT_RADIUS; dx <= EDIT_RADIUS; dx++) {
+                if (dx * dx + dz * dz > EDIT_RADIUS * EDIT_RADIUS) {
+                    continue;
+                }
+                int chunkX = (int) (cx + dx);
+                int chunkZ = (int) (cz + dz);
+                long key = Chunk.key(chunkX, chunkZ);
+                if (session.sentChunks.add(key) && edits.hasEdits(chunkX, chunkZ)) {
+                    Map<Integer, Byte> chunkEdits = edits.chunkEdits(chunkX, chunkZ);
+                    int[] indices = new int[chunkEdits.size()];
+                    byte[] blocks = new byte[chunkEdits.size()];
+                    int i = 0;
+                    for (Map.Entry<Integer, Byte> edit : chunkEdits.entrySet()) {
+                        indices[i] = edit.getKey();
+                        blocks[i] = edit.getValue();
+                        i++;
+                    }
+                    session.connection.send(new Message.ChunkEdits(chunkX, chunkZ, indices, blocks));
+                }
+            }
+        }
+    }
+
+    /** À tous les clients accueillis, sauf except. */
+    private void broadcast(Message message, Session except) {
+        for (Session session : sessions) {
+            if (session != except && session.welcomed) {
+                session.connection.send(message);
+            }
+        }
+    }
+
+    private void savePlayer(Session session) {
+        if (session.save != null && session.state != null) {
+            session.save.save(session.state, session.inventory);
+        }
+    }
+
+    private void saveAll() {
+        int saved = edits.saveDirty();
+        if (saved > 0 && !running) {
+            System.out.println("[serveur] " + saved + " chunk(s) modifié(s) sauvegardé(s)");
+        }
+        for (Session session : sessions) {
+            savePlayer(session);
+        }
+    }
+}

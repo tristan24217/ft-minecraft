@@ -1,7 +1,11 @@
 package ftminecraft.entity;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInput;
+import java.io.DataInputStream;
 import java.io.DataOutput;
+import java.io.DataOutputStream;
 import java.io.IOException;
 
 import ftminecraft.world.Block;
@@ -105,6 +109,27 @@ public final class Inventory {
         System.arraycopy(newBlocks, 0, blocks, 0, SIZE);
         System.arraycopy(newCounts, 0, counts, 0, SIZE);
         selected = newSelected;
+    }
+
+    /** L'inventaire en octets, pour l'envoyer au serveur ou au client. */
+    public byte[] toBytes() {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            write(out);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return bytes.toByteArray();
+    }
+
+    /** Relit ce qu'a produit toBytes. */
+    public boolean fromBytes(byte[] bytes) {
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            read(in);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** Résumé de la barre rapide. */

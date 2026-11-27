@@ -23,6 +23,7 @@ public final class Main {
         double startZ = 0.5;
         double autoFlySpeed = 0;
         long seed = 42;
+        String name = "Joueur";
         double startY = Double.NaN;
         boolean positionGiven = false;
         float startYaw = 0;
@@ -50,6 +51,8 @@ public final class Main {
                     startX = x;
                     startZ = z;
                     positionGiven = true;
+                } else if (arg.startsWith("--name=")) {
+                    name = arg.substring("--name=".length());
                 } else if (arg.startsWith("--seed=")) {
                     seed = Long.parseLong(arg.substring("--seed=".length()));
                 } else if (arg.equals("--xray")) {
@@ -70,7 +73,7 @@ public final class Main {
 
         int exitCode = 0;
         Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed,
-                startYaw, startPitch, positionGiven, startHour));
+                startYaw, startPitch, positionGiven, startHour, name));
         try {
             game.run();
         } catch (Throwable t) {
