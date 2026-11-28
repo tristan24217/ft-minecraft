@@ -14,11 +14,12 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 1;
+    public static final int PROTOCOL_VERSION = 2;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
     private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6;
     private static final int WELCOME = 20, CHUNK_EDITS = 21, BLOCK_CHANGED = 22, TIME_SYNC = 23, DISCONNECT = 24;
+    private static final int PLAYER_JOINED = 25, PLAYER_UPDATE = 26, PLAYER_LEFT = 27;
 
     private MessageCodec() {}
 
@@ -83,6 +84,26 @@ public final class MessageCodec {
             } else if (message instanceof Message.Disconnect m) {
                 out.writeByte(DISCONNECT);
                 out.writeUTF(m.reason());
+                        } else if (message instanceof Message.PlayerJoined m) {
+                out.writeByte(PLAYER_JOINED);
+                out.writeInt(m.id());
+                out.writeUTF(m.name());
+                out.writeDouble(m.x());
+                out.writeDouble(m.y());
+                out.writeDouble(m.z());
+                out.writeFloat(m.yaw());
+                out.writeFloat(m.pitch());
+            } else if (message instanceof Message.PlayerUpdate m) {
+                out.writeByte(PLAYER_UPDATE);
+                out.writeInt(m.id());
+                out.writeDouble(m.x());
+                out.writeDouble(m.y());
+                out.writeDouble(m.z());
+                out.writeFloat(m.yaw());
+                out.writeFloat(m.pitch());
+            } else if (message instanceof Message.PlayerLeft m) {
+                out.writeByte(PLAYER_LEFT);
+                out.writeInt(m.id());
             } else {
                 throw new IllegalArgumentException("Message inconnu : " + message);
             }
@@ -135,6 +156,11 @@ public final class MessageCodec {
             case BLOCK_CHANGED -> message = new Message.BlockChanged(in.readInt(), in.readInt(), in.readInt(), in.readByte());
             case TIME_SYNC -> message = new Message.TimeSync(in.readDouble(), in.readDouble());
             case DISCONNECT -> message = new Message.Disconnect(in.readUTF());
+            case PLAYER_JOINED -> message = new Message.PlayerJoined(in.readInt(), in.readUTF(), in.readDouble(),
+                    in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat());
+            case PLAYER_UPDATE -> message = new Message.PlayerUpdate(in.readInt(), in.readDouble(), in.readDouble(),
+                    in.readDouble(), in.readFloat(), in.readFloat());
+            case PLAYER_LEFT -> message = new Message.PlayerLeft(in.readInt());
             default -> throw new IOException("type de message inconnu : " + type);
         }
         if (in.available() > 0) {

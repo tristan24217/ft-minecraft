@@ -40,6 +40,7 @@ public final class Server {
     private final List<Session> sessions = new ArrayList<>();
     private double time;
     private long ticks;
+    private int nextPlayerId = 1;
 
     private Thread thread;
     private volatile boolean running;
@@ -116,7 +117,7 @@ public final class Server {
         ticks++;
         Connection connection;
         while ((connection = incoming.poll()) != null) {
-            sessions.add(new Session(connection));
+            sessions.add(new Session(connection, nextPlayerId++));
         }
 
         for (Session session : sessions) {
@@ -132,12 +133,23 @@ public final class Server {
             if (!session.connection.isOpen()) {
                 savePlayer(session);
                 it.remove();
+                if (session.announced) {
+                    broadcast(new Message.PlayerLeft(session.id), session);
+                }
                 if (session.name != null) {
                     System.out.println("[serveur] " + session.name + " est parti");
                 }
             }
         }
 
+        // Les positions de ceux qui ont bougé, aux autres.
+        for (Session session : sessions) {
+            if (session.moved && session.announced) {
+                PlayerSave.State s = session.state;
+                broadcast(new Message.PlayerUpdate(session.id, s.x(), s.y(), s.z(), s.yaw(), s.pitch()), session);
+            }
+            session.moved = false;
+        }
         time += TICK * timeSpeed() / DayCycle.DAY_LENGTH;
         time -= Math.floor(time);
         if (ticks % TIME_SYNC_TICKS == 0) {
@@ -166,6 +178,11 @@ public final class Server {
             PlayerSave.State old = session.state;
             session.state = new PlayerSave.State(move.x(), move.y(), move.z(), move.yaw(), move.pitch(),
                     old != null && old.flying(), old != null && old.noclip());
+            session.moved = true;
+            if (!session.announced) {
+                session.announced = true;
+                broadcast(joined(session), session);
+            }
             sendEditsAround(session, move.x(), move.z());
         } else if (message instanceof Message.PlayerSnapshot snapshot) {
             session.state = snapshot.state();
@@ -198,7 +215,17 @@ public final class Server {
         session.state = saved;
         session.welcomed = true;
         session.connection.send(new Message.Welcome(seed, time, saved, session.inventory.toBytes()));
+        for (Session other : sessions) {
+            if (other != session && other.announced) {
+                session.connection.send(joined(other));
+            }
+        }
         System.out.println("[serveur] " + session.name + " a rejoint la partie");
+    }
+
+    private static Message.PlayerJoined joined(Session session) {
+        PlayerSave.State s = session.state;
+        return new Message.PlayerJoined(session.id, session.name, s.x(), s.y(), s.z(), s.yaw(), s.pitch());
     }
 
     /** Pseudo limité aux lettres, chiffres, "_" et "-", 16 caractères max. */

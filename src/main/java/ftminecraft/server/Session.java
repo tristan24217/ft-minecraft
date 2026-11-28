@@ -11,8 +11,11 @@ import ftminecraft.net.Connection;
 public class Session {
     
     final Connection connection;
+    final int id;
     String name;
     boolean welcomed;
+    boolean announced;
+    boolean moved;
     PlayerSave save;
     PlayerSave.State state; // dernière position connue
     final Inventory inventory = new Inventory();
@@ -23,7 +26,8 @@ public class Session {
     long chunkX = Long.MIN_VALUE;
     long chunkZ = Long.MIN_VALUE;
 
-    Session(Connection connection) {
+    Session(Connection connection, int id) {
         this.connection = connection;
+        this.id = id;
     }
 }

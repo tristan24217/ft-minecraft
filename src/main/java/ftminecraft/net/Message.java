@@ -41,6 +41,15 @@ public sealed interface Message {
     /** L'heure du serveur, et son facteur d'accélération temporel. */
     record TimeSync(double time, double speed) implements Message {}
 
+    /** Un autre joueur est arrivé. */
+    record PlayerJoined(int id, String name, double x, double y, double z, float yaw, float pitch) implements Message {}
+
+    /** Nouvelle position d'un autre joueur. */
+    record PlayerUpdate(int id, double x, double y, double z, float yaw, float pitch) implements Message {}
+
+    /** Un autre joueur est parti. */
+    record PlayerLeft(int id) implements Message {}
+
     /** Le serveur refuse le client */
     record Disconnect(String reason) implements Message {}
 }

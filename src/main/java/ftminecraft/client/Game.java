@@ -4,6 +4,7 @@ import ftminecraft.client.render.AmbientOcclusion;
 import ftminecraft.client.render.CloudRenderer;
 import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.OverlayRenderer;
+import ftminecraft.client.render.PlayerRenderer;
 import ftminecraft.client.render.SceneTarget;
 import ftminecraft.client.render.ShadowMap;
 import ftminecraft.client.render.SkyRenderer;
@@ -30,6 +31,7 @@ import ftminecraft.world.gen.TerrainGenerator;
 
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.Version;
 import org.lwjgl.system.MemoryUtil;
 
@@ -40,7 +42,9 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
@@ -64,6 +68,7 @@ public final class Game {
     private static final float WATER_FOG_END = 28f;
     private static final float BASE_FOV = 70f;
     private static final float SPRINT_FOV = 80f;
+    private static final double NAME_TAG_DISTANCE = 64;
 
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
@@ -101,6 +106,9 @@ public final class Game {
     private final Inventory inventory = new Inventory();
     private ItemRenderer itemRenderer;
     private final DroppedItems droppedItems = new DroppedItems();
+    private final Map<Integer, RemotePlayer> remotePlayers = new LinkedHashMap<>();
+    private PlayerRenderer playerRenderer;
+    private final Vector4f projected = new Vector4f();
 
     private boolean screenshotRequested;
     private double lastFps;
@@ -195,6 +203,7 @@ public final class Game {
         text = new TextRenderer();
         ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
+        playerRenderer = new PlayerRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
         connectToServer();
         connection.send(new Message.Hello(options.name()));
@@ -344,6 +353,20 @@ public final class Game {
             } else if (message instanceof Message.TimeSync sync) {
                 day.setTime(sync.time());
                 timeSpeed = sync.speed();
+            } else if (message instanceof Message.PlayerJoined joined) {
+                remotePlayers.put(joined.id(), new RemotePlayer(joined.id(), joined.name(), joined.x(), joined.y(),
+                        joined.z(), joined.yaw(), joined.pitch()));
+                System.out.println("[ft_minecraft] " + joined.name() + " est là");
+            } else if (message instanceof Message.PlayerUpdate update) {
+                RemotePlayer other = remotePlayers.get(update.id());
+                if (other != null) {
+                    other.moveTo(update.x(), update.y(), update.z(), update.yaw(), update.pitch());
+                }
+            } else if (message instanceof Message.PlayerLeft left) {
+                RemotePlayer other = remotePlayers.remove(left.id());
+                if (other != null) {
+                    System.out.println("[ft_minecraft] " + other.name + " est parti");
+                }
             } else if (message instanceof Message.Disconnect disconnect) {
                 System.out.println("[ft_minecraft] Déconnecté : " + disconnect.reason());
             }
@@ -493,9 +516,12 @@ public final class Game {
         fov += (targetFov - fov) * Math.min(1f, dt * 10f); // transition douce
         camera.setFov(fov);
 
-        // Vol automatique (option --fly) : avance vers +X quelle que soit la direction du regard.
+        // Vol automatique
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
+        for (RemotePlayer other : remotePlayers.values()) {
+            other.update(dt);
+        }
         clouds.update(camera.position, dt);
         interact(dt);
 
@@ -657,6 +683,8 @@ public final class Game {
         worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
         itemRenderer.render(camera, aspect, droppedItems.all(), brightness);
+        playerRenderer.render(camera, aspect, remotePlayers.values(), day.lightDirection(), day.lightColor(),
+                day.ambient(), fogColor, fogStart, fogEnd);
         if (ambientOcclusionEnabled && !underwater) {
             ambientOcclusion.apply(scene, camera.projection(aspect));
         }
@@ -669,6 +697,7 @@ public final class Game {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
         if (hudVisible) {
+            drawNameTags(aspect);
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, window.width(), window.height(), glfwGetTime());
         }
@@ -676,6 +705,35 @@ public final class Game {
             drawDebugOverlay();
         }
         scene.blitToScreen();
+    }
+
+    /** Affichage du pseudo de chaque autre joueur proche. */
+    private void drawNameTags(float aspect) {
+        if (remotePlayers.isEmpty()) {
+            return;
+        }
+        int scale = TextRenderer.autoScale(window.width(), window.height());
+        text.begin(window.width(), window.height(), scale);
+        for (RemotePlayer other : remotePlayers.values()) {
+            double dx = other.position.x - camera.position.x;
+            double dy = other.position.y + 2.1 - camera.position.y; // un peu au-dessus de la tête
+            double dz = other.position.z - camera.position.z;
+            if (dx * dx + dy * dy + dz * dz > NAME_TAG_DISTANCE * NAME_TAG_DISTANCE) {
+                continue;
+            }
+            camera.viewProjection(aspect).transform(projected.set((float) dx, (float) dy, (float) dz, 1f));
+            if (projected.w < 0.1f) {
+                continue; // derrière la caméra
+            }
+            float screenX = (projected.x / projected.w * 0.5f + 0.5f) * window.width();
+            float screenY = (0.5f - projected.y / projected.w * 0.5f) * window.height();
+            int width = text.width(other.name);
+            float left = screenX - width / 2f;
+            float top = screenY - text.lineHeight();
+            text.rect(left - 2 * scale, top, width + 3 * scale, text.lineHeight(), 0x60000000);
+            text.text(other.name, left, top, 0xFFFFFFFF, false);
+        }
+        text.end();
     }
 
     /** Les yeux du joueur sont-ils sous la surface de l'eau ? */
@@ -720,7 +778,7 @@ public final class Game {
                 String.format(Locale.ROOT, "Direction : %s (%.1f / %.1f)", facing(yaw), yaw, camera.pitchDegrees()),
                 "Biome : " + currentBiome().label,
                 "État : " + playerState() + "  Heure : " + day.clock(),
-                "Objets au sol : " + droppedItems.count(),
+                "Objets au sol : " + droppedItems.count() + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
                 "",
                 heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1), // « Main 1 : sand x3 »
         };
@@ -856,6 +914,7 @@ public final class Game {
                 localServer.stop(); // attend sa dernière sauvegarde
             }
             if (itemRenderer != null) itemRenderer.delete();
+            if (playerRenderer != null) playerRenderer.delete();
             if (overlay != null) overlay.delete();
             if (ambientOcclusion != null) ambientOcclusion.delete();
             if (clouds != null) clouds.delete();
