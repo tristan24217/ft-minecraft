@@ -40,4 +40,7 @@ public sealed interface Message {
 
     /** L'heure du serveur, et son facteur d'accélération temporel. */
     record TimeSync(double time, double speed) implements Message {}
+
+    /** Le serveur refuse le client */
+    record Disconnect(String reason) implements Message {}
 }

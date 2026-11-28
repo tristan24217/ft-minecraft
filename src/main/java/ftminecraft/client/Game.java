@@ -18,6 +18,7 @@ import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
 import ftminecraft.net.LocalConnection;
 import ftminecraft.net.Message;
+import ftminecraft.net.TcpConnection;
 import ftminecraft.server.Server;
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
@@ -67,7 +68,7 @@ public final class Game {
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
                           double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven,
-                          double startHour, String name) {}
+                          double startHour, String name, int hostPort, String connectHost, int connectPort) {}
 
     private final Options options;
 
@@ -195,12 +196,7 @@ public final class Game {
         ambientOcclusion = new AmbientOcclusion();
         itemRenderer = new ItemRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
-        // Un serveur dans le même programme, à qui l'on parle exactement comme à un serveur distant
-        localServer = new Server(options.seed(), Path.of("saves", "seed_" + options.seed()), options.startHour() / 24);
-        localServer.start();
-        LocalConnection[] link = LocalConnection.pair();
-        connection = link[0];
-        localServer.accept(link[1]);
+        connectToServer();
         connection.send(new Message.Hello(options.name()));
         Message.Welcome welcome = waitForWelcome();
 
@@ -278,6 +274,35 @@ public final class Game {
         return generator.biomeAt((int) Math.floor(camera.position.x), (int) Math.floor(camera.position.z));
     }
 
+    /**
+     * Rejoint la partie d'un autre joueur, ou lance son propre serveur.
+     */
+    private void connectToServer() {
+        if (options.connectHost() != null) {
+            System.out.println("[ft_minecraft] Connexion à " + options.connectHost() + ":" + options.connectPort() + "...");
+            try {
+                connection = TcpConnection.connect(options.connectHost(), options.connectPort());
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Impossible de rejoindre " + options.connectHost() + ":"
+                        + options.connectPort() + " (" + e.getMessage() + ")");
+            }
+            return;
+        }
+        localServer = new Server(options.seed(), Path.of("saves", "seed_" + options.seed()), options.startHour() / 24);
+        localServer.start();
+        if (options.hostPort() != 0) {
+            try {
+                localServer.listen(options.hostPort());
+            } catch (java.io.IOException e) {
+                System.err.println("[ft_minecraft] Impossible d'accueillir des joueurs sur le port "
+                        + options.hostPort() + " : " + e.getMessage());
+            }
+        }
+        LocalConnection[] link = LocalConnection.pair();
+        connection = link[0];
+        localServer.accept(link[1]);
+    }
+
     /** Attend la réponse du serveur à Hello. */
     private Message.Welcome waitForWelcome() {
         long deadline = System.nanoTime() + 10_000_000_000L;
@@ -285,6 +310,12 @@ public final class Game {
             Message message = connection.poll();
             if (message instanceof Message.Welcome welcome) {
                 return welcome;
+            }
+            if (message instanceof Message.Disconnect disconnect) {
+                throw new IllegalStateException("Refusé par le serveur : " + disconnect.reason());
+            }
+            if (message == null && !connection.isOpen()) {
+                throw new IllegalStateException("Le serveur a fermé la connexion");
             }
             if (message == null) {
                 try {
@@ -313,13 +344,18 @@ public final class Game {
             } else if (message instanceof Message.TimeSync sync) {
                 day.setTime(sync.time());
                 timeSpeed = sync.speed();
+            } else if (message instanceof Message.Disconnect disconnect) {
+                System.out.println("[ft_minecraft] Déconnecté : " + disconnect.reason());
             }
+        }
+        if (!connection.isOpen()) {
+            // Serveur arrêté ou liaison coupée.
+            System.out.println("[ft_minecraft] Connexion au serveur perdue, fermeture du jeu");
+            window.requestClose();
         }
     }
 
-    /**
-     * Modifications d'un chunk reçues du serveur.
-     */
+    /** Modifications d'un chunk reçues du serveur. */
     private void applyChunkEdits(Message.ChunkEdits message) {
         edits.putChunk(message.cx(), message.cz(), message.indices(), message.blocks());
         Chunk chunk = world.chunk(message.cx(), message.cz());
@@ -809,9 +845,12 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown();
-            if (connection != null && edits != null) {
-                sendSnapshot(); // dernier état du joueur
+            if (connection != null && edits != null && connection.isOpen()) {
+                sendSnapshot();
                 connection.send(new Message.Bye());
+                if (localServer == null) {
+                    connection.close();
+                }
             }
             if (localServer != null) {
                 localServer.stop(); // attend sa dernière sauvegarde

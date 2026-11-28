@@ -14,7 +14,10 @@ mvn -q -DskipTests package
 WIN_DATA="$(cd /mnt/c && cmd.exe /c "echo %LOCALAPPDATA%" 2>/dev/null | tr -d '\r')"
 DEST="$(wslpath -u "$WIN_DATA")/ft_minecraft"
 mkdir -p "$DEST"
-cp target/ft_minecraft.jar "$DEST/"
+# Copie seulement si le jar a changé
+if ! cmp -s target/ft_minecraft.jar "$DEST/ft_minecraft.jar"; then
+    cp target/ft_minecraft.jar "$DEST/"
+fi
 cd "$DEST"
 echo "[run-windows] Lancement depuis $WIN_DATA\\ft_minecraft (captures d'écran et sauvegardes)"
 exec java.exe -jar ft_minecraft.jar "$@"

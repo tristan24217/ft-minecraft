@@ -1,6 +1,8 @@
 package ftminecraft;
 
 import ftminecraft.client.Game;
+import ftminecraft.net.TcpConnection;
+import ftminecraft.server.DedicatedServer;
 
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
@@ -29,6 +31,10 @@ public final class Main {
         float startYaw = 0;
         float startPitch = -15;
         double startHour = 8.9;
+        int hostPort = 0;
+        String connectHost = null;
+        int connectPort = TcpConnection.DEFAULT_PORT;
+        int serverPort = 0;
 
         for (String arg : args) {
             try {
@@ -51,6 +57,21 @@ public final class Main {
                     startX = x;
                     startZ = z;
                     positionGiven = true;
+                                } else if (arg.equals("--host") || arg.startsWith("--host=")) {
+                    hostPort = arg.contains("=") ? port(arg.substring("--host=".length())) : TcpConnection.DEFAULT_PORT;
+                } else if (arg.equals("--server") || arg.startsWith("--server=")) {
+                    serverPort = arg.contains("=") ? port(arg.substring("--server=".length())) : TcpConnection.DEFAULT_PORT;
+                } else if (arg.startsWith("--connect=")) {
+                    String address = arg.substring("--connect=".length());
+                    int colon = address.lastIndexOf(':');
+                    if (colon > 0) {
+                        connectPort = port(address.substring(colon + 1));
+                        address = address.substring(0, colon);
+                    }
+                    if (address.isEmpty()) {
+                        throw new IllegalArgumentException("adresse vide");
+                    }
+                    connectHost = address;
                 } else if (arg.startsWith("--name=")) {
                     name = arg.substring("--name=".length());
                 } else if (arg.startsWith("--seed=")) {
@@ -71,9 +92,20 @@ public final class Main {
             }
         }
 
+        if (serverPort != 0) {
+            try {
+                DedicatedServer.run(seed, serverPort, startHour / 24);
+            } catch (Throwable t) {
+                System.err.println("[serveur] Erreur fatale : " + t);
+                t.printStackTrace();
+                System.exit(1);
+            }
+            System.exit(0);
+        }
+
         int exitCode = 0;
         Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed,
-                startYaw, startPitch, positionGiven, startHour, name));
+                startYaw, startPitch, positionGiven, startHour, name, hostPort, connectHost, connectPort));
         try {
             game.run();
         } catch (Throwable t) {
@@ -84,5 +116,13 @@ public final class Main {
             game.shutdown();
         }
         System.exit(exitCode);
+    }
+
+    private static int port(String text) {
+        int port = Integer.parseInt(text);
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("port hors limites");
+        }
+        return port;
     }
 }

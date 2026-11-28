@@ -1,5 +1,6 @@
 package ftminecraft.server;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import ftminecraft.client.DayCycle;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
 import ftminecraft.net.Message;
+import ftminecraft.net.NetworkListener;
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
 import ftminecraft.world.WorldEdits;
@@ -41,6 +43,7 @@ public final class Server {
 
     private Thread thread;
     private volatile boolean running;
+    private NetworkListener listener;
 
     public Server(long seed, Path directory, double startTime) {
         this.seed = seed;
@@ -56,6 +59,12 @@ public final class Server {
         System.out.println("[serveur] Démarré, graine " + seed + ", sauvegarde dans " + directory.toAbsolutePath());
     }
 
+    /** Accepte les clients par le réseau */
+    public void listen(int port) throws IOException {
+        listener = new NetworkListener(port, this::accept);
+        System.out.println("[serveur] En attente de joueurs sur le port " + listener.port());
+    }
+
     /** Accueil d'un nouveau client */
     public void accept(Connection connection) {
         incoming.add(connection);
@@ -63,6 +72,9 @@ public final class Server {
 
     /** Arrête le serveur après un dernier tour et sauvegarde tout */
     public void stop() {
+        if (listener != null) {
+            listener.close();
+        }
         running = false;
         if (thread != null) {
             try {
@@ -92,6 +104,10 @@ public final class Server {
             t.printStackTrace();
         } finally {
             saveAll();
+            for (Session session : sessions) {
+                session.connection.send(new Message.Disconnect("Le serveur s'est arrêté"));
+                session.connection.close();
+            }
             System.out.println("[serveur] Arrêté");
         }
     }
