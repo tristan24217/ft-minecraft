@@ -12,7 +12,6 @@ import ftminecraft.client.render.TextRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.engine.Input;
 import ftminecraft.engine.Window;
-import ftminecraft.entity.DroppedItems;
 import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
@@ -105,7 +104,9 @@ public final class Game {
     private final Vector3f fogColor = new Vector3f();
     private final Inventory inventory = new Inventory();
     private ItemRenderer itemRenderer;
-    private final DroppedItems droppedItems = new DroppedItems();
+    private final ClientItems items = new ClientItems(); // objets au sol, gérés par le serveur
+    private int myId;
+    private boolean inventoryChanged;
     private final Map<Integer, RemotePlayer> remotePlayers = new LinkedHashMap<>();
     private PlayerRenderer playerRenderer;
     private final Vector4f projected = new Vector4f();
@@ -209,6 +210,7 @@ public final class Game {
         connection.send(new Message.Hello(options.name()));
         Message.Welcome welcome = waitForWelcome();
 
+        myId = welcome.playerId();
         generator = new TerrainGenerator(welcome.seed());
         System.out.println("[ft_minecraft] Graine   : " + generator.seed());
         clouds = new CloudRenderer(generator.seed());
@@ -367,6 +369,17 @@ public final class Game {
                 if (other != null) {
                     System.out.println("[ft_minecraft] " + other.name + " est parti");
                 }
+            } else if (message instanceof Message.ItemSpawned spawned) {
+                items.spawned(spawned.id(), Block.byId(spawned.block()), spawned.x(), spawned.y(), spawned.z());
+            } else if (message instanceof Message.ItemMoved moved) {
+                items.moved(moved.id(), moved.x(), moved.y(), moved.z());
+            } else if (message instanceof Message.ItemRemoved removed) {
+                items.removed(removed.id());
+            } else if (message instanceof Message.ItemCollected collected) {
+                items.collected(collected.id(), collected.playerId());
+                if (collected.playerId() == myId) {
+                    pickUp(Block.byId(collected.block()));
+                }
             } else if (message instanceof Message.Disconnect disconnect) {
                 System.out.println("[ft_minecraft] Déconnecté : " + disconnect.reason());
             }
@@ -387,6 +400,18 @@ public final class Game {
                 chunk.setByIndex(message.indices()[i], Block.byId(message.blocks()[i]));
             }
             streamer.chunkChanged(message.cx(), message.cz());
+        }
+    }
+
+    /**
+     * Le serveur nous a donne l'objet.
+     */
+    private void pickUp(Block block) {
+        if (inventory.add(block)) {
+            inventoryChanged = true;
+        } else {
+            connection.send(new Message.TossItem(block.id(), player.position.x, player.position.y + 0.5,
+                    player.position.z, 0, 1, 0));
         }
     }
 
@@ -528,12 +553,16 @@ public final class Game {
         if (input.wasPressed(GLFW_KEY_Q)) {
             tossHeldBlock();
         }
-        droppedItems.update(world, player, inventory, dt);
+        items.update(dt, myId, player.position, remotePlayers);
 
         moveTimer += dt;
         if (moveTimer >= MOVE_INTERVAL) {
             moveTimer = 0;
             sendMove();
+            if (inventoryChanged) {
+                inventoryChanged = false;
+                sendSnapshot();
+            }
         }
         snapshotTimer += dt;
         if (snapshotTimer >= SNAPSHOT_INTERVAL) {
@@ -559,9 +588,10 @@ public final class Game {
         if (held == null || !inventory.removeHeld()) {
             return;
         }
+        inventoryChanged = true;
         camera.direction(lookDirection);
-        droppedItems.toss(held, camera.position.x, camera.position.y - 0.3, camera.position.z,
-                lookDirection.x, lookDirection.y, lookDirection.z);
+        connection.send(new Message.TossItem(held.id(), camera.position.x, camera.position.y - 0.3, camera.position.z,
+                (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
     }
 
     /** Vise le bloc au centre de l'écran, puis casse (clic gauche) ou pose (clic droit). */
@@ -607,7 +637,7 @@ public final class Game {
         if (block == Block.AIR || !changeBlock(x, y, z, Block.AIR)) {
             return;
         }
-        droppedItems.spawnFromBlock(block, x, y, z);
+        // Le serveur fait tomber l'objet du bloc, chez tout le monde.
         Block above = Block.byId(world.blockId(x, y + 1, z));
         if (above.plant || above == Block.CACTUS) {
             breakBlock(x, y + 1, z);
@@ -644,6 +674,7 @@ public final class Game {
         }
         if (changeBlock(x, y, z, held)) {
             inventory.removeHeld();
+            inventoryChanged = true;
         }
     }
 
@@ -682,7 +713,7 @@ public final class Game {
         worldRenderer.setLighting(day.lightDirection(), day.lightColor(), day.ambient());
         worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
-        itemRenderer.render(camera, aspect, droppedItems.all(), brightness);
+        itemRenderer.render(camera, aspect, items.all(), brightness);
         playerRenderer.render(camera, aspect, remotePlayers.values(), day.lightDirection(), day.lightColor(),
                 day.ambient(), fogColor, fogStart, fogEnd);
         if (ambientOcclusionEnabled && !underwater) {
@@ -778,7 +809,7 @@ public final class Game {
                 String.format(Locale.ROOT, "Direction : %s (%.1f / %.1f)", facing(yaw), yaw, camera.pitchDegrees()),
                 "Biome : " + currentBiome().label,
                 "État : " + playerState() + "  Heure : " + day.clock(),
-                "Objets au sol : " + droppedItems.count() + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
+                "Objets au sol : " + items.count() + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
                 "",
                 heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1), // « Main 1 : sand x3 »
         };
@@ -862,7 +893,7 @@ public final class Game {
                 streamer.generatingCount(), streamer.meshingCount(), streamer.uploadBacklog(),
                 streamer.averageUploadMicros(), worldRenderer.drawnTriangles(),
                 player.position.x, player.position.y, player.position.z, currentBiome().label, playerState(),
-                worldRenderer.shadowChunks(), droppedItems.count(), inventory.hotbarSummary());
+                worldRenderer.shadowChunks(), items.count(), inventory.hotbarSummary());
     }
 
     /** Lit le framebuffer courant et l'enregistre. */

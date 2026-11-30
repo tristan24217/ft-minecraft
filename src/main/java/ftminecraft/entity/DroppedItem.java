@@ -24,16 +24,17 @@ public final class DroppedItem {
     private static double MAX_STEP_DISTANCE = 0.1;
     private static double EPSILON = 1.0e-6;
 
+    public final int id;        // numéro donné par le serveur, le même chez tous les clients
     public final Block block;
     public final Vector3d position = new Vector3d();
     public final Vector3d velocity = new Vector3d();
 
-    double pickupDelay;
-    boolean collecting;  // en train de voler vers le joueur
+    private double pickupDelay; // secondes avant de pouvoir être ramassé
     private double age;
     private boolean onGround;
 
-    DroppedItem(Block block, double x, double y, double z, double pickupDelay) {
+    public DroppedItem(int id, Block block, double x, double y, double z, double pickupDelay) {
+        this.id = id;
         this.block = block;
         this.position.set(x, y, z);
         this.pickupDelay = pickupDelay;
@@ -42,7 +43,13 @@ public final class DroppedItem {
     /** Secondes écoulées depuis l'apparition. */
     public double age() { return age; }
 
-    void update(World world, double dt) {
+    public boolean canBePickedUp() { return pickupDelay <= 0; }
+
+    public void ageBy(double dt) {
+        age += dt;
+    }
+
+    public void update(World world, double dt) {
         age += dt;
         pickupDelay -= dt;
 

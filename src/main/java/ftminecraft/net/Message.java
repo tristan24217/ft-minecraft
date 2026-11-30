@@ -24,13 +24,16 @@ public sealed interface Message {
     /** Le joueur maintient la touche qui accélère le temps. */
     record TimeSpeed(boolean fast) implements Message {}
 
+    /** Le joueur jette un exemplaire un bloc dans une direction. */
+    record TossItem(byte block, double x, double y, double z, float dx, float dy, float dz) implements Message {}
+
     /** Le client s'en va. */
     record Bye() implements Message {}
 
     // --- serveur vers client ---
 
     /** Réponse au Hello du client : envoie de la graine, de l'heure et de sa sauvegarde si disponible */
-    record Welcome(long seed, double time, PlayerSave.State saved, byte[] inventory) implements Message {}
+    record Welcome(int playerId, long seed, double time, PlayerSave.State saved, byte[] inventory) implements Message {}
 
     /** Envoie de tous les blocs modifiés pour un chunk */
     record ChunkEdits(int cx, int cz, int[] indices, byte[] blocks) implements Message {}
@@ -49,6 +52,18 @@ public sealed interface Message {
 
     /** Un autre joueur est parti. */
     record PlayerLeft(int id) implements Message {}
+
+    /** Un objet est tombe au sol. */
+    record ItemSpawned(int id, byte block, double x, double y, double z) implements Message {}
+
+    /** Nouvelle position de l'objet au sol. */
+    record ItemMoved(int id, double x, double y, double z) implements Message {}
+
+    /** Disparition d'un objet. */
+    record ItemRemoved(int id) implements Message {}
+
+    /** Rammasage de l'objet. */
+    record ItemCollected(int id, int playerId, byte block) implements Message {}
 
     /** Le serveur refuse le client */
     record Disconnect(String reason) implements Message {}

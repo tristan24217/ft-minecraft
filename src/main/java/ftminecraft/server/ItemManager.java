@@ -1,0 +1,160 @@
+package ftminecraft.server;
+
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.Consumer;
+
+import org.joml.Vector3d;
+
+import ftminecraft.entity.DroppedItem;
+import ftminecraft.entity.Player;
+import ftminecraft.entity.PlayerSave;
+import ftminecraft.net.Message;
+import ftminecraft.world.Block;
+
+/**
+ * Gestion des objets tombés au sol
+ */
+final class ItemManager {
+    
+    private static final int MAX_ITEMS = 512;
+    private static final double LIFETIME = 300.0; // secondes avant disparition
+    private static final double BREAK_PICKUP_DELAY = 0.5;
+    private static final double THROW_PICKUP_DELAY = 1.5;
+    private static final double THROW_SPEED = 6.0;
+
+    // Zone de ramassage autour du corps du joueur
+    private static final double PICKUP_REACH = 1.0;
+    private static final double PICKUP_REACH_VERTICAL = 0.5;
+
+    private static final double MOVE_THRESHOLD_SQUARED = 0.01 * 0.01;
+
+    private static final class Entry {
+        final DroppedItem item;
+        final Vector3d sent = new Vector3d();
+
+        Entry(DroppedItem item) {
+            this.item = item;
+            sent.set(item.position);
+        }
+    }
+
+    private final ServerWorld world;
+    private final Consumer<Message> broadcast;
+    private final Map<Integer, Entry> items = new LinkedHashMap<>();
+    private final Random random = new Random();
+    private int nextId = 1;
+
+    ItemManager(ServerWorld world, Consumer<Message> broadcast) {
+        this.world = world;
+        this.broadcast = broadcast;
+    }
+
+    int count() {
+        return items.size();
+    }
+
+    /** Saut d'un bloc qu'on vient de casser. */
+    void spawnFromBlock(Block block, int x, int y, int z) {
+        DroppedItem item = add(block, x + 0.5, y + 0.5 - DroppedItem.SIZE / 2, z + 0.5, BREAK_PICKUP_DELAY);
+        item.velocity.set(random.nextDouble() * 2 - 1, 2.5 + random.nextDouble(), random.nextDouble() * 2 - 1);
+    }
+
+    /** Jet d'un objet dans une direction. */
+    void toss(Block block, double x, double y, double z, double dirX, double dirY, double dirZ) {
+        double length = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
+        if (!(length > 1e-6)) {
+            dirX = 0;
+            dirY = 1;
+            dirZ = 0;
+            length = 1;
+        }
+        DroppedItem item = add(block, x, y, z, THROW_PICKUP_DELAY);
+        item.velocity.set(dirX / length * THROW_SPEED, dirY / length * THROW_SPEED + 1.5, dirZ / length * THROW_SPEED);
+    }
+
+    private DroppedItem add(Block block, double x, double y, double z, double pickupDelay) {
+        if (items.size() >= MAX_ITEMS) {
+            // Disparition de l'objet le plus ancien
+            Iterator<Entry> oldest = items.values().iterator();
+            int id = oldest.next().item.id;
+            oldest.remove();
+            broadcast.accept(new Message.ItemRemoved(id));
+        }
+        world.ensureAround(x, z);
+        DroppedItem item = new DroppedItem(nextId++, block, x, y, z, pickupDelay);
+        items.put(item.id, new Entry(item));
+        broadcast.accept(new Message.ItemSpawned(item.id, block.id(), x, y, z));
+        return item;
+    }
+
+    /** Envoi des objets déjà au sol, pour un nouveau joueur. */
+    void sendAllTo(Session session) {
+        for (Entry entry : items.values()) {
+            DroppedItem item = entry.item;
+            session.connection.send(new Message.ItemSpawned(item.id, item.block.id(),
+                    item.position.x, item.position.y, item.position.z));
+        }
+    }
+
+    void tick(List<Session> sessions, double dt) {
+        Iterator<Entry> it = items.values().iterator();
+        while (it.hasNext()) {
+            Entry entry = it.next();
+            DroppedItem item = entry.item;
+            world.ensureAt(item.position.x, item.position.z);
+            item.update(world.world(), dt);
+
+            if (item.age() > LIFETIME || item.position.y < -16) {
+                it.remove();
+                broadcast.accept(new Message.ItemRemoved(item.id));
+                continue;
+            }
+            if (item.canBePickedUp()) {
+                Session collector = collector(item, sessions);
+                if (collector != null) {
+                    collector.inventory.add(item.block);
+                    it.remove();
+                    broadcast.accept(new Message.ItemCollected(item.id, collector.id, item.block.id()));
+                    continue;
+                }
+            }
+            if (item.position.distanceSquared(entry.sent) > MOVE_THRESHOLD_SQUARED) {
+                entry.sent.set(item.position);
+                broadcast.accept(new Message.ItemMoved(item.id, item.position.x, item.position.y, item.position.z));
+            }
+        }
+    }
+
+    /** Le joueur le plus proche qui peut ramasser l'objet. */
+    private static Session collector(DroppedItem item, List<Session> sessions) {
+        Session best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Session session : sessions) {
+            PlayerSave.State s = session.state;
+            if (!session.announced || s == null || !session.connection.isOpen() || !inReach(item, s)
+                    || !session.inventory.hasRoomFor(item.block)) {
+                continue;
+            }
+            double dx = s.x() - item.position.x;
+            double dz = s.z() - item.position.z;
+            double distance = dx * dx + dz * dz;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = session;
+            }
+        }
+        return best;
+    }
+
+    private static boolean inReach(DroppedItem item, PlayerSave.State player) {
+        double reach = Player.WIDTH * 0.5 + PICKUP_REACH;
+        return Math.abs(item.position.x - player.x()) < reach
+                && Math.abs(item.position.z - player.z()) < reach
+                && item.position.y + DroppedItem.SIZE > player.y() - PICKUP_REACH_VERTICAL
+                && item.position.y < player.y() + Player.HEIGHT + PICKUP_REACH_VERTICAL;
+    }
+}

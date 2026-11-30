@@ -14,12 +14,13 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 2;
+    public static final int PROTOCOL_VERSION = 3;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
-    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6;
+    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7;
     private static final int WELCOME = 20, CHUNK_EDITS = 21, BLOCK_CHANGED = 22, TIME_SYNC = 23, DISCONNECT = 24;
     private static final int PLAYER_JOINED = 25, PLAYER_UPDATE = 26, PLAYER_LEFT = 27;
+    private static final int ITEM_SPAWNED = 28, ITEM_MOVED = 29, ITEM_REMOVED = 30, ITEM_COLLECTED = 31;
 
     private MessageCodec() {}
 
@@ -51,7 +52,26 @@ public final class MessageCodec {
             } else if (message instanceof Message.TimeSpeed m) {
                 out.writeByte(TIME_SPEED);
                 out.writeBoolean(m.fast());
+                        } else if (message instanceof Message.TimeSpeed m) {
+                out.writeByte(TIME_SPEED);
+                out.writeBoolean(m.fast());
+            } else if (message instanceof Message.TossItem m) {
+                out.writeByte(TOSS_ITEM);
+                out.writeByte(m.block());
+                out.writeDouble(m.x());
+                out.writeDouble(m.y());
+                out.writeDouble(m.z());
+                out.writeFloat(m.dx());
+                out.writeFloat(m.dy());
+                out.writeFloat(m.dz());
             } else if (message instanceof Message.Bye) {
+                out.writeByte(BYE);
+            } else if (message instanceof Message.Welcome m) {
+                out.writeByte(WELCOME);
+                out.writeInt(m.playerId());
+                out.writeLong(m.seed());
+            }
+            else if (message instanceof Message.Bye) {
                 out.writeByte(BYE);
             } else if (message instanceof Message.Welcome m) {
                 out.writeByte(WELCOME);
@@ -104,6 +124,30 @@ public final class MessageCodec {
             } else if (message instanceof Message.PlayerLeft m) {
                 out.writeByte(PLAYER_LEFT);
                 out.writeInt(m.id());
+                        } else if (message instanceof Message.PlayerLeft m) {
+                out.writeByte(PLAYER_LEFT);
+                out.writeInt(m.id());
+            } else if (message instanceof Message.ItemSpawned m) {
+                out.writeByte(ITEM_SPAWNED);
+                out.writeInt(m.id());
+                out.writeByte(m.block());
+                out.writeDouble(m.x());
+                out.writeDouble(m.y());
+                out.writeDouble(m.z());
+            } else if (message instanceof Message.ItemMoved m) {
+                out.writeByte(ITEM_MOVED);
+                out.writeInt(m.id());
+                out.writeDouble(m.x());
+                out.writeDouble(m.y());
+                out.writeDouble(m.z());
+            } else if (message instanceof Message.ItemRemoved m) {
+                out.writeByte(ITEM_REMOVED);
+                out.writeInt(m.id());
+            } else if (message instanceof Message.ItemCollected m) {
+                out.writeByte(ITEM_COLLECTED);
+                out.writeInt(m.id());
+                out.writeInt(m.playerId());
+                out.writeByte(m.block());
             } else {
                 throw new IllegalArgumentException("Message inconnu : " + message);
             }
@@ -131,12 +175,15 @@ public final class MessageCodec {
             case PLAYER_SNAPSHOT -> message = new Message.PlayerSnapshot(readState(in), readBytes(in));
             case SET_BLOCK -> message = new Message.SetBlock(in.readInt(), in.readInt(), in.readInt(), in.readByte());
             case TIME_SPEED -> message = new Message.TimeSpeed(in.readBoolean());
+            case TOSS_ITEM -> message = new Message.TossItem(in.readByte(), in.readDouble(), in.readDouble(),
+                    in.readDouble(), in.readFloat(), in.readFloat(), in.readFloat());
             case BYE -> message = new Message.Bye();
             case WELCOME -> {
+                int playerId = in.readInt();
                 long seed = in.readLong();
                 double time = in.readDouble();
                 PlayerSave.State saved = in.readBoolean() ? readState(in) : null;
-                message = new Message.Welcome(seed, time, saved, readBytes(in));
+                message = new Message.Welcome(playerId, seed, time, saved, readBytes(in));
             }
             case CHUNK_EDITS -> {
                 int cx = in.readInt();
@@ -161,6 +208,12 @@ public final class MessageCodec {
             case PLAYER_UPDATE -> message = new Message.PlayerUpdate(in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat());
             case PLAYER_LEFT -> message = new Message.PlayerLeft(in.readInt());
+            case ITEM_SPAWNED -> message = new Message.ItemSpawned(in.readInt(), in.readByte(), in.readDouble(),
+                    in.readDouble(), in.readDouble());
+            case ITEM_MOVED -> message = new Message.ItemMoved(in.readInt(), in.readDouble(), in.readDouble(),
+                    in.readDouble());
+            case ITEM_REMOVED -> message = new Message.ItemRemoved(in.readInt());
+            case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte());
             default -> throw new IOException("type de message inconnu : " + type);
         }
         if (in.available() > 0) {

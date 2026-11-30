@@ -36,6 +36,8 @@ public final class Server {
     private final long seed;
     private final Path directory;
     private final WorldEdits edits;
+    private final ServerWorld world;
+    private final ItemManager items;
     private final Queue<Connection> incoming = new ConcurrentLinkedQueue<>();
     private final List<Session> sessions = new ArrayList<>();
     private double time;
@@ -50,6 +52,8 @@ public final class Server {
         this.seed = seed;
         this.directory = directory;
         this.edits = new WorldEdits(directory);
+        this.world = new ServerWorld(seed, edits);
+        this.items = new ItemManager(world, message -> broadcast(message, null));
         this.time = startTime - Math.floor(startTime);
     }
 
@@ -115,6 +119,7 @@ public final class Server {
     
     private void tick() {
         ticks++;
+        world.setTick(ticks);
         Connection connection;
         while ((connection = incoming.poll()) != null) {
             sessions.add(new Session(connection, nextPlayerId++));
@@ -143,6 +148,7 @@ public final class Server {
         }
 
         // Les positions de ceux qui ont bougé, aux autres.
+        items.tick(sessions, TICK);
         for (Session session : sessions) {
             if (session.moved && session.announced) {
                 PlayerSave.State s = session.state;
@@ -157,6 +163,7 @@ public final class Server {
         }
         if (ticks % AUTOSAVE_TICKS == 0) {
             saveAll();
+            world.unloadUnused();
         }
     }
 
@@ -191,8 +198,18 @@ public final class Server {
             }
         } else if (message instanceof Message.SetBlock set) {
             if ((set.block() & 0xFF) < Block.count() && set.y() >= 0 && set.y() < Chunk.HEIGHT) {
-                edits.record(set.x(), set.y(), set.z(), Block.byId(set.block()));
+                Block block = Block.byId(set.block());
+                Block old = world.block(set.x(), set.y(), set.z());
+                edits.record(set.x(), set.y(), set.z(), block);
+                world.setBlock(set.x(), set.y(), set.z(), block);
                 broadcast(new Message.BlockChanged(set.x(), set.y(), set.z(), set.block()), session);
+                if (block == Block.AIR && old != Block.AIR && old != Block.WATER) {
+                    items.spawnFromBlock(old, set.x(), set.y(), set.z());
+                }
+            }
+        } else if (message instanceof Message.TossItem toss) {
+            if ((toss.block() & 0xFF) < Block.count() && toss.block() != Block.AIR.id()) {
+                items.toss(Block.byId(toss.block()), toss.x(), toss.y(), toss.z(), toss.dx(), toss.dy(), toss.dz());
             }
         } else if (message instanceof Message.TimeSpeed speed) {
             session.fastTime = speed.fast();
@@ -214,7 +231,8 @@ public final class Server {
         }
         session.state = saved;
         session.welcomed = true;
-        session.connection.send(new Message.Welcome(seed, time, saved, session.inventory.toBytes()));
+        session.connection.send(new Message.Welcome(session.id, seed, time, saved, session.inventory.toBytes()));
+        items.sendAllTo(session);
         for (Session other : sessions) {
             if (other != session && other.announced) {
                 session.connection.send(joined(other));
