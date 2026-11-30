@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.EOFException;
 
 import ftminecraft.entity.PlayerSave;
 
@@ -70,6 +71,12 @@ public final class MessageCodec {
                 out.writeByte(WELCOME);
                 out.writeInt(m.playerId());
                 out.writeLong(m.seed());
+                out.writeDouble(m.time());
+                out.writeBoolean(m.saved() != null);
+                if (m.saved() != null) {
+                    writeState(out, m.saved());
+                }
+                writeBytes(out, m.inventory());
             }
             else if (message instanceof Message.Bye) {
                 out.writeByte(BYE);
@@ -159,6 +166,15 @@ public final class MessageCodec {
 
     /** Lecture d'un message. */
     public static Message decode(byte[] data) throws IOException {
+        try {
+            return decodeFields(data);
+        } catch (EOFException e) {
+            int type = data.length > 0 ? data[0] & 0xFF : -1;
+            throw new IOException("message de type " + type + " trop court (" + data.length + " octets)");
+        }
+    }
+
+    public static Message decodeFields(byte[] data) throws IOException {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
         int type = in.readUnsignedByte();
         Message message;
