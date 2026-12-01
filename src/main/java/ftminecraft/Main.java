@@ -1,5 +1,6 @@
 package ftminecraft;
 
+import ftminecraft.client.ConnectionFailedException;
 import ftminecraft.client.Game;
 import ftminecraft.net.TcpConnection;
 import ftminecraft.server.DedicatedServer;
@@ -108,6 +109,9 @@ public final class Main {
                 startYaw, startPitch, positionGiven, startHour, name, hostPort, connectHost, connectPort));
         try {
             game.run();
+        } catch (ConnectionFailedException e) {
+            System.err.println("[ft_minecraft] " + e.getMessage());
+            exitCode = 1;
         } catch (Throwable t) {
             System.err.println("[ft_minecraft] Erreur fatale : " + t);
             t.printStackTrace();

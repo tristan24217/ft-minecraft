@@ -31,7 +31,7 @@ public final class MessageCodec {
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             if (message instanceof Message.Hello m) {
                 out.writeByte(HELLO);
-                out.writeInt(PROTOCOL_VERSION);
+                out.writeInt(m.version());
                 out.writeUTF(m.name());
             } else if (message instanceof Message.PlayerMove m) {
                 out.writeByte(PLAYER_MOVE);
@@ -179,13 +179,7 @@ public final class MessageCodec {
         int type = in.readUnsignedByte();
         Message message;
         switch (type) {
-            case HELLO -> {
-                int version = in.readInt();
-                if (version != PROTOCOL_VERSION) {
-                    throw new IOException("version du protocole " + version + ", attendue " + PROTOCOL_VERSION);
-                }
-                message = new Message.Hello(in.readUTF());
-            }
+            case HELLO ->  message = new Message.Hello(in.readInt(), in.readUTF());
             case PLAYER_MOVE -> message = new Message.PlayerMove(in.readDouble(), in.readDouble(), in.readDouble(),
                     in.readFloat(), in.readFloat());
             case PLAYER_SNAPSHOT -> message = new Message.PlayerSnapshot(readState(in), readBytes(in));

@@ -10,7 +10,7 @@ public sealed interface Message {
     // --- client vers serveur ---
 
     /** Le client envoie son pseudo en premier message. */
-    record Hello(String name) implements Message {}
+    record Hello(int version, String name) implements Message {}
 
     /** Envoi de la position et du regard du joueur (plusieurs fois par secondes). */
     record PlayerMove(double x, double y, double z, float yaw, float pitch) implements Message {}
@@ -65,6 +65,6 @@ public sealed interface Message {
     /** Rammasage de l'objet. */
     record ItemCollected(int id, int playerId, byte block) implements Message {}
 
-    /** Le serveur refuse le client */
+    /** Le serveur refuse ou renvoie le client */
     record Disconnect(String reason) implements Message {}
 }

@@ -15,6 +15,7 @@ import ftminecraft.client.DayCycle;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
 import ftminecraft.net.Message;
+import ftminecraft.net.MessageCodec;
 import ftminecraft.net.NetworkListener;
 import ftminecraft.world.Block;
 import ftminecraft.world.Chunk;
@@ -32,6 +33,9 @@ public final class Server {
     private static final double FAST_TIME_SPEED = 60;
     private static final int TIME_SYNC_TICKS = TICKS_PER_SECOND; // heure renvoyée une fois par seconde
     private static final int AUTOSAVE_TICKS = 10 * TICKS_PER_SECOND;
+    private static final int MAX_PLAYERS = 8;
+    // Déconnexion du client au bout 30 s sans réponse
+    private static final double TIMEOUT_SECONDS = 30;
 
     private final long seed;
     private final Path directory;
@@ -130,6 +134,11 @@ public final class Server {
             while ((message = session.connection.poll()) != null) {
                 handle(session, message);
             }
+            if (session.connection.isOpen() && session.connection.silentSeconds() > TIMEOUT_SECONDS) {
+                System.out.println("[serveur] " + displayName(session) + " ne répond plus depuis "
+                        + (int) TIMEOUT_SECONDS + " s : déconnecté");
+                session.connection.abort();
+            }
         }
         // Pour les clients qui s'en vont, on sauvegarde leur joueur une dernière fois.
         Iterator<Session> it = sessions.iterator();
@@ -142,6 +151,9 @@ public final class Server {
                     broadcast(new Message.PlayerLeft(session.id), session);
                 }
                 if (session.name != null) {
+                    System.out.println("[serveur] " + session.name + " est parti");
+                }
+                if (session.welcomed) {
                     System.out.println("[serveur] " + session.name + " est parti");
                 }
             }
@@ -178,7 +190,7 @@ public final class Server {
 
     private void handle(Session session, Message message) {
         if (message instanceof Message.Hello hello) {
-            welcome(session, hello.name());
+            welcome(session, hello);
         } else if (!session.welcomed) {
             return; // rien n'est accepté avant le message Hello
         } else if (message instanceof Message.PlayerMove move) {
@@ -221,8 +233,23 @@ public final class Server {
         }
     }
 
-    private void welcome(Session session, String requestedName) {
-        session.name = uniqueName(cleanName(requestedName));
+    private void welcome(Session session, Message.Hello hello) {
+        if (hello.version() != MessageCodec.PROTOCOL_VERSION) {
+            refuse(session, "Version différente : le serveur a la version " + MessageCodec.PROTOCOL_VERSION
+                    + ", toi la " + hello.version() + ". Recompile le jeu des deux côtés.");
+            return;
+        }
+        int players = 0;
+        for (Session other : sessions) {
+            if (other.welcomed) {
+                players++;
+            }
+        }
+        if (players >= MAX_PLAYERS) {
+            refuse(session, "Le serveur est plein (" + MAX_PLAYERS + " joueurs)");
+            return;
+        }
+        session.name = uniqueName(cleanName(hello.name()));
         session.save = new PlayerSave(directory.resolve("players").resolve(session.name + ".dat"));
         PlayerSave.State saved = session.save.load(session.inventory);
         Path legacy = directory.resolve("player.dat");
@@ -315,6 +342,17 @@ public final class Server {
                 session.connection.send(message);
             }
         }
+    }
+
+    /** Explique au client pourquoi il n'est pas accepté, puis ferme la liaison. */
+    private void refuse(Session session, String reason) {
+        System.out.println("[serveur] Connexion refusée (" + displayName(session) + ") : " + reason);
+        session.connection.send(new Message.Disconnect(reason));
+        session.connection.close();
+    }
+
+    private static String displayName(Session session) {
+        return session.name != null ? session.name : "joueur n°" + session.id;
     }
 
     private void savePlayer(Session session) {

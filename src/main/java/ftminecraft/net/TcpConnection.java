@@ -23,6 +23,8 @@ public final class TcpConnection implements Connection {
     public static final int DEFAULT_PORT = 25565;
     private static final int MAX_MESSAGE = 1 << 20;
     private static final int CONNECT_TIMEOUT_MS = 5000;
+    // Nombre max de messages en attente d'envoi (programme bloqué, réseau saturé).
+    private static final int MAX_BACKLOG = 50_000;
 
     private final Socket socket;
     private final String peer;
@@ -32,6 +34,7 @@ public final class TcpConnection implements Connection {
     private final BlockingQueue<Message> outgoing = new LinkedBlockingQueue<>();
     private AtomicBoolean open = new AtomicBoolean(true);
     private volatile boolean closing;
+    private volatile long lastReceived = System.nanoTime();
     private final Thread writer;
 
     /** Connection au serveur */
@@ -71,9 +74,10 @@ public final class TcpConnection implements Connection {
                 byte[] data = new byte[length];
                 in.readFully(data);
                 incoming.add(MessageCodec.decode(data));
+                lastReceived = System.nanoTime();
             }
         } catch (EOFException e) {
-            // L'autre côté a fermé la liaison(fin normale).
+            // L'autre côté a fermé la liaison (fin normale).
         } catch (IOException e) {
             if (open.get() && !closing) {
                 System.err.println("[réseau] Liaison avec " + peer + " coupée : " + e.getMessage());
@@ -111,6 +115,11 @@ public final class TcpConnection implements Connection {
     @Override
     public void send(Message message) {
         if (open.get() && !closing) {
+            if (outgoing.size() >= MAX_BACKLOG) {
+                System.err.println("[réseau] " + peer + " ne lit plus ses messages : liaison coupée");
+                shutdown();
+                return;
+            }
             outgoing.add(message);
         }
     }
@@ -137,6 +146,17 @@ public final class TcpConnection implements Connection {
             }
         }
         shutdown();
+    }
+
+    @Override
+    public void abort() {
+        closing = true;
+        shutdown();
+    }
+
+    @Override
+    public double silentSeconds() {
+        return (System.nanoTime() - lastReceived) / 1e9;
     }
 
     private void shutdown() {

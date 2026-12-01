@@ -18,6 +18,7 @@ import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
 import ftminecraft.net.LocalConnection;
 import ftminecraft.net.Message;
+import ftminecraft.net.MessageCodec;
 import ftminecraft.net.TcpConnection;
 import ftminecraft.server.Server;
 import ftminecraft.world.Block;
@@ -41,7 +42,9 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -61,6 +64,7 @@ public final class Game {
     private static final int RENDER_DISTANCE = 260;
     private static final double SNAPSHOT_INTERVAL = 10.0; // état complet du joueur envoyé au serveur
     private static final double MOVE_INTERVAL = 1.0 / Server.TICKS_PER_SECOND; // position envoyée au serveur
+    private static final double SERVER_TIMEOUT_SECONDS = 30;
     // Sous l'eau : brouillard bleu et court, on ne voit qu'à quelques blocs.
     private static final Vector3f WATER_FOG_COLOR = new Vector3f(0.09f, 0.24f, 0.50f);
     private static final float WATER_FOG_START = 0f;
@@ -118,6 +122,7 @@ public final class Game {
     private boolean debugVisible;
     private Hud hud;
     private boolean hudVisible = true;
+    private String disconnectReason;
     private String gpuName = "?";
     private String gpuVendor = "?";
     private String glVersion = "?";
@@ -207,7 +212,7 @@ public final class Game {
         playerRenderer = new PlayerRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
         connectToServer();
-        connection.send(new Message.Hello(options.name()));
+        connection.send(new Message.Hello(MessageCodec.PROTOCOL_VERSION, options.name()));
         Message.Welcome welcome = waitForWelcome();
 
         myId = welcome.playerId();
@@ -294,8 +299,9 @@ public final class Game {
             try {
                 connection = TcpConnection.connect(options.connectHost(), options.connectPort());
             } catch (java.io.IOException e) {
-                throw new IllegalStateException("Impossible de rejoindre " + options.connectHost() + ":"
-                        + options.connectPort() + " (" + e.getMessage() + ")");
+                throw new ConnectionFailedException("Impossible de rejoindre " + options.connectHost() + ":"
+                        + options.connectPort() + " (" + e.getMessage() + "). Le serveur est-il lancé, "
+                        + "et le pare-feu le laisse-t-il passer ?");
             }
             return;
         }
@@ -323,10 +329,10 @@ public final class Game {
                 return welcome;
             }
             if (message instanceof Message.Disconnect disconnect) {
-                throw new IllegalStateException("Refusé par le serveur : " + disconnect.reason());
+                throw new ConnectionFailedException("Refusé par le serveur : " + disconnect.reason());
             }
             if (message == null && !connection.isOpen()) {
-                throw new IllegalStateException("Le serveur a fermé la connexion");
+                throw new ConnectionFailedException("Le serveur a fermé la connexion");
             }
             if (message == null) {
                 try {
@@ -337,7 +343,7 @@ public final class Game {
                 }
             }
         }
-        throw new IllegalStateException("Le serveur n'a pas répondu");
+        throw new ConnectionFailedException("Le serveur n'a pas répondu");
     }
 
     /** Traite tout ce que le serveur a envoyé depuis la dernière image. */
@@ -381,14 +387,26 @@ public final class Game {
                     pickUp(Block.byId(collected.block()));
                 }
             } else if (message instanceof Message.Disconnect disconnect) {
-                System.out.println("[ft_minecraft] Déconnecté : " + disconnect.reason());
+                lostConnection(disconnect.reason());
             }
         }
-        if (!connection.isOpen()) {
-            // Serveur arrêté ou liaison coupée.
-            System.out.println("[ft_minecraft] Connexion au serveur perdue, fermeture du jeu");
-            window.requestClose();
+        if (disconnectReason == null) {
+            if (!connection.isOpen()) {
+                lostConnection("La connexion au serveur a été coupée");
+            } else if (connection.silentSeconds() > SERVER_TIMEOUT_SECONDS) {
+                connection.abort();
+                lostConnection("Le serveur ne répond plus");
+            }
         }
+    }
+
+    private void lostConnection(String reason) {
+        if (disconnectReason != null) {
+            return;
+        }
+        disconnectReason = reason;
+        System.out.println("[ft_minecraft] Déconnecté : " + reason);
+        input.setCaptured(false);
     }
 
     /** Modifications d'un chunk reçues du serveur. */
@@ -451,6 +469,12 @@ public final class Game {
 
     private void update(float dt) {
         receiveMessages();
+        if (disconnectReason != null) {
+            if (input.wasPressed(GLFW_KEY_ESCAPE) || input.wasPressed(GLFW_KEY_ENTER)) {
+                window.requestClose();
+            }
+            return;
+        }
         if (input.wasPressed(GLFW_KEY_ESCAPE)) {
             if (input.isCaptured()) {
                 input.setCaptured(false);
@@ -724,10 +748,11 @@ public final class Game {
         }
         worldRenderer.renderWater(camera, fogColor, fogStart, fogEnd);
 
-        if (hasTarget) {
+        boolean playing = disconnectReason == null;
+        if (hasTarget && playing) {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
-        if (hudVisible) {
+        if (hudVisible && playing) {
             drawNameTags(aspect);
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, window.width(), window.height(), glfwGetTime());
@@ -735,7 +760,50 @@ public final class Game {
         if (debugVisible) {
             drawDebugOverlay();
         }
+        if (!playing) {
+            drawDisconnectScreen();
+        }
         scene.blitToScreen();
+    }
+
+    /** Le monde figé, et la raison de la déconnexion. */
+    private void drawDisconnectScreen() {
+        int scale = TextRenderer.autoScale(window.width(), window.height());
+        text.begin(window.width(), window.height(), scale);
+        text.rect(0, 0, window.width(), window.height(), 0xA0000000);
+        List<String> lines = new ArrayList<>();
+        lines.add("Déconnecté du serveur");
+        lines.add("");
+        lines.addAll(wrap(disconnectReason, window.width() * 9 / 10));
+        lines.add("");
+        lines.add("Échap ou Entrée pour quitter");
+        int lineHeight = text.lineHeight() + 2 * scale;
+        float top = (window.height() - lines.size() * lineHeight) / 2f;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            int color = i == 0 ? 0xFFFFFFFF : i == lines.size() - 1 ? 0xFFA0A0A0 : 0xFFE0E0E0;
+            text.text(line, (window.width() - text.width(line)) / 2f, top + i * lineHeight, color, true);
+        }
+        text.end();
+    }
+
+    /** Coupe un texte en lignes d'au plus maxWidth pixels. */
+    private List<String> wrap(String sentence, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : sentence.split(" ")) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (!line.isEmpty() && text.width(candidate) > maxWidth) {
+                lines.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(candidate);
+            }
+        }
+        lines.add(line.toString());
+        return lines;
     }
 
     /** Affichage du pseudo de chaque autre joueur proche. */
