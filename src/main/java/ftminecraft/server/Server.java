@@ -14,6 +14,7 @@ import java.util.concurrent.locks.LockSupport;
 import ftminecraft.client.DayCycle;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
+import ftminecraft.net.LanAddresses;
 import ftminecraft.net.Message;
 import ftminecraft.net.MessageCodec;
 import ftminecraft.net.NetworkListener;
@@ -72,9 +73,13 @@ public final class Server {
     }
 
     /** Accepte les clients par le réseau */
-    public void listen(int port) throws IOException {
+        public void listen(int port) throws IOException {
         listener = new NetworkListener(port, this::accept);
-        System.out.println("[serveur] En attente de joueurs sur le port " + listener.port());
+        System.out.println("[serveur] En attente de joueurs sur le port " + listener.port()
+                + ". Les autres ordinateurs du réseau peuvent rejoindre avec --connect= suivi de l'une de ces adresses :");
+        for (String address : LanAddresses.describe()) {
+            System.out.println("[serveur]   " + address);
+        }
     }
 
     /** Accueil d'un nouveau client */
@@ -289,7 +294,7 @@ public final class Server {
         chat("", session.name + " a rejoint la partie");
     }
 
-    /** Une ligne de chat pour tous les joueurs (from vide : annonce), recopiée dans le terminal. */
+    /** Une ligne de chat pour tous les joueurs, recopiée dans le terminal. */
     private void chat(String from, String text) {
         System.out.println(from.isEmpty() ? "[chat] " + text : "[chat] <" + from + "> " + text);
         broadcast(new Message.Chat(from, text), null);

@@ -93,6 +93,17 @@ public final class Main {
             }
         }
 
+        if (serverPort == 0 && MacLauncher.needsRelaunch()) {
+            try {
+                System.exit(MacLauncher.relaunch(args));
+            } catch (Exception e) {
+                System.err.println("[ft_minecraft] Relance impossible (" + e.getMessage()
+                        + "). Lance plutôt : java -XstartOnFirstThread -jar ft_minecraft.jar");
+                System.exit(1);
+            }
+        }
+        System.setProperty("java.awt.headless", "true");
+
         if (serverPort != 0) {
             try {
                 DedicatedServer.run(seed, serverPort, startHour / 24);
