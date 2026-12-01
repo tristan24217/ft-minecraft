@@ -20,7 +20,7 @@ public class DedicatedServer {
         // Sauvegarde même en cas de fermeture du terminal.
         Thread hook = new Thread(server::stop, "Arrêt du serveur");
         Runtime.getRuntime().addShutdownHook(hook);
-        System.out.println("[serveur] Tapez 'stop' pour arrêter le serveur.");
+        System.out.println("[serveur] Commandes : 'say message' pour parler aux joueurs, 'stop' pour arrêter.");
 
         BufferedReader console = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
@@ -28,8 +28,10 @@ public class DedicatedServer {
             String command = line.trim();
             if (command.equals("stop")) {
                 break;
+            } else if (command.startsWith("say ") && !command.substring(4).isBlank()) {
+                server.say(command.substring(4).trim());
             } else if (!command.isEmpty()) {
-                System.out.println("[serveur] Commande inconnue : " + command + " (seule « stop » existe)");
+                System.out.println("[serveur] Commande inconnue : " + command + " (say message, stop)");
             }
         }
         if (line == null) {

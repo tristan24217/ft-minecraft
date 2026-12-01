@@ -15,13 +15,13 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 3;
+    public static final int PROTOCOL_VERSION = 4;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
-    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7;
+    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8;
     private static final int WELCOME = 20, CHUNK_EDITS = 21, BLOCK_CHANGED = 22, TIME_SYNC = 23, DISCONNECT = 24;
     private static final int PLAYER_JOINED = 25, PLAYER_UPDATE = 26, PLAYER_LEFT = 27;
-    private static final int ITEM_SPAWNED = 28, ITEM_MOVED = 29, ITEM_REMOVED = 30, ITEM_COLLECTED = 31;
+    private static final int ITEM_SPAWNED = 28, ITEM_MOVED = 29, ITEM_REMOVED = 30, ITEM_COLLECTED = 31, CHAT = 32;
 
     private MessageCodec() {}
 
@@ -65,6 +65,9 @@ public final class MessageCodec {
                 out.writeFloat(m.dx());
                 out.writeFloat(m.dy());
                 out.writeFloat(m.dz());
+            } else if (message instanceof Message.ChatSend m) {
+                out.writeByte(CHAT_SEND);
+                out.writeUTF(m.text());
             } else if (message instanceof Message.Bye) {
                 out.writeByte(BYE);
             } else if (message instanceof Message.Welcome m) {
@@ -155,6 +158,10 @@ public final class MessageCodec {
                 out.writeInt(m.id());
                 out.writeInt(m.playerId());
                 out.writeByte(m.block());
+            } else if (message instanceof Message.Chat m) {
+                out.writeByte(CHAT);
+                out.writeUTF(m.from());
+                out.writeUTF(m.text());
             } else {
                 throw new IllegalArgumentException("Message inconnu : " + message);
             }
@@ -187,6 +194,7 @@ public final class MessageCodec {
             case TIME_SPEED -> message = new Message.TimeSpeed(in.readBoolean());
             case TOSS_ITEM -> message = new Message.TossItem(in.readByte(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat(), in.readFloat());
+            case CHAT_SEND -> message = new Message.ChatSend(in.readUTF());
             case BYE -> message = new Message.Bye();
             case WELCOME -> {
                 int playerId = in.readInt();
@@ -224,6 +232,7 @@ public final class MessageCodec {
                     in.readDouble());
             case ITEM_REMOVED -> message = new Message.ItemRemoved(in.readInt());
             case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte());
+            case CHAT -> message = new Message.Chat(in.readUTF(), in.readUTF());
             default -> throw new IOException("type de message inconnu : " + type);
         }
         if (in.available() > 0) {

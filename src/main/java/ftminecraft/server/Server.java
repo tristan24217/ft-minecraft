@@ -36,6 +36,7 @@ public final class Server {
     private static final int MAX_PLAYERS = 8;
     // Déconnexion du client au bout 30 s sans réponse
     private static final double TIMEOUT_SECONDS = 30;
+    private static final int MAX_CHAT_LENGTH = 100;
 
     private final long seed;
     private final Path directory;
@@ -44,6 +45,8 @@ public final class Server {
     private final ItemManager items;
     private final Queue<Connection> incoming = new ConcurrentLinkedQueue<>();
     private final List<Session> sessions = new ArrayList<>();
+    private final Queue<String> consoleMessages = new ConcurrentLinkedQueue<>();
+
     private double time;
     private long ticks;
     private int nextPlayerId = 1;
@@ -77,6 +80,10 @@ public final class Server {
     /** Accueil d'un nouveau client */
     public void accept(Connection connection) {
         incoming.add(connection);
+    }
+
+    public void say(String text) {
+        consoleMessages.add(text);
     }
 
     /** Arrête le serveur après un dernier tour et sauvegarde tout */
@@ -150,6 +157,9 @@ public final class Server {
                 if (session.announced) {
                     broadcast(new Message.PlayerLeft(session.id), session);
                 }
+                if (session.welcomed) {
+                    chat("", session.name + " est parti");
+                }
                 if (session.name != null) {
                     System.out.println("[serveur] " + session.name + " est parti");
                 }
@@ -157,6 +167,11 @@ public final class Server {
                     System.out.println("[serveur] " + session.name + " est parti");
                 }
             }
+        }
+
+        String said;
+        while ((said = consoleMessages.poll()) != null) {
+            chat("", "[Serveur] " + said);
         }
 
         // Les positions de ceux qui ont bougé, aux autres.
@@ -226,6 +241,11 @@ public final class Server {
         } else if (message instanceof Message.TimeSpeed speed) {
             session.fastTime = speed.fast();
             broadcast(new Message.TimeSync(time, timeSpeed()), null);
+        } else if (message instanceof Message.ChatSend send) {
+            String text = cleanChat(send.text());
+            if (!text.isEmpty()) {
+                chat(session.name, text);
+            }
         } else if (message instanceof Message.Bye) {
             session.connection.close();
         } else {
@@ -266,6 +286,21 @@ public final class Server {
             }
         }
         System.out.println("[serveur] " + session.name + " a rejoint la partie");
+        chat("", session.name + " a rejoint la partie");
+    }
+
+    /** Une ligne de chat pour tous les joueurs (from vide : annonce), recopiée dans le terminal. */
+    private void chat(String from, String text) {
+        System.out.println(from.isEmpty() ? "[chat] " + text : "[chat] <" + from + "> " + text);
+        broadcast(new Message.Chat(from, text), null);
+    }
+
+    /** Sans caractères de contrôle, sans espaces autour, et pas trop long. */
+    private static String cleanChat(String text) {
+        StringBuilder clean = new StringBuilder();
+        text.codePoints().filter(c -> !Character.isISOControl(c)).limit(MAX_CHAT_LENGTH)
+                .forEach(clean::appendCodePoint);
+        return clean.toString().trim();
     }
 
     private static Message.PlayerJoined joined(Session session) {

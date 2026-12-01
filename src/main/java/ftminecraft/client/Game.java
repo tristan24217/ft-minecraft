@@ -123,6 +123,7 @@ public final class Game {
     private Hud hud;
     private boolean hudVisible = true;
     private String disconnectReason;
+    private final Chat chat = new Chat();
     private String gpuName = "?";
     private String gpuVendor = "?";
     private String glVersion = "?";
@@ -255,7 +256,7 @@ public final class Game {
                 + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol | N traverser les blocs en vol"
                 + " | G = aller au biome suivant"
                 + " | premier clic = capturer la souris | flèches = regarder"
-                + " | Échap = libérer la souris puis quitter"
+                + " | Entrée = chat | Échap = libérer la souris puis quitter"
                 + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres | K occlusion ambiante"
                 + " | V vsync | F1 masquer l'interface | F2 capture d'écran | F3 écran de debug | F11 plein écran");
     }
@@ -386,6 +387,8 @@ public final class Game {
                 if (collected.playerId() == myId) {
                     pickUp(Block.byId(collected.block()));
                 }
+            } else if (message instanceof Message.Chat line) {
+                chat.add(line.from(), line.text(), glfwGetTime());
             } else if (message instanceof Message.Disconnect disconnect) {
                 lostConnection(disconnect.reason());
             }
@@ -406,6 +409,7 @@ public final class Game {
         }
         disconnectReason = reason;
         System.out.println("[ft_minecraft] Déconnecté : " + reason);
+        chat.close(input);
         input.setCaptured(false);
     }
 
@@ -475,6 +479,14 @@ public final class Game {
             }
             return;
         }
+        if (chat.isOpen()) {
+            String said = chat.update(input);
+            if (said != null) {
+                connection.send(new Message.ChatSend(said));
+            }
+        } else if (input.wasPressed(GLFW_KEY_ENTER) || input.wasPressed(GLFW_KEY_KP_ENTER)) {
+            chat.open(input);
+        }
         if (input.wasPressed(GLFW_KEY_ESCAPE)) {
             if (input.isCaptured()) {
                 input.setCaptured(false);
@@ -495,7 +507,7 @@ public final class Game {
         if (input.scrollSteps() != 0) {
             inventory.select(inventory.selectedSlot() - input.scrollSteps());
         }
-        if (input.leftClicked() && !input.isCaptured()) {
+        if (input.leftClicked() && !input.isCaptured() && !chat.isOpen()) {
             input.setCaptured(true);
             ignoreClick = true;
         }
@@ -757,6 +769,9 @@ public final class Game {
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, window.width(), window.height(), glfwGetTime());
         }
+        if (playing && (hudVisible || chat.isOpen())) {
+            chat.draw(text, window.width(), window.height(), glfwGetTime());
+        }
         if (debugVisible) {
             drawDebugOverlay();
         }
@@ -774,7 +789,7 @@ public final class Game {
         List<String> lines = new ArrayList<>();
         lines.add("Déconnecté du serveur");
         lines.add("");
-        lines.addAll(wrap(disconnectReason, window.width() * 9 / 10));
+        lines.addAll(text.wrap(disconnectReason, window.width() * 9 / 10));
         lines.add("");
         lines.add("Échap ou Entrée pour quitter");
         int lineHeight = text.lineHeight() + 2 * scale;
@@ -785,25 +800,6 @@ public final class Game {
             text.text(line, (window.width() - text.width(line)) / 2f, top + i * lineHeight, color, true);
         }
         text.end();
-    }
-
-    /** Coupe un texte en lignes d'au plus maxWidth pixels. */
-    private List<String> wrap(String sentence, int maxWidth) {
-        List<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (String word : sentence.split(" ")) {
-            String candidate = line.isEmpty() ? word : line + " " + word;
-            if (!line.isEmpty() && text.width(candidate) > maxWidth) {
-                lines.add(line.toString());
-                line.setLength(0);
-                line.append(word);
-            } else {
-                line.setLength(0);
-                line.append(candidate);
-            }
-        }
-        lines.add(line.toString());
-        return lines;
     }
 
     /** Affichage du pseudo de chaque autre joueur proche. */

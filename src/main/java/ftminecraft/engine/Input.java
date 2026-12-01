@@ -7,6 +7,9 @@ public final class Input {
     private final long window;
     private final boolean[] down = new boolean[GLFW_KEY_LAST + 1];
     private final boolean[] pressed = new boolean[GLFW_KEY_LAST + 1];
+    private boolean textMode;
+    private final StringBuilder typed = new StringBuilder();
+    private final boolean[] textKeys = new boolean[GLFW_KEY_LAST + 1];
 
     private double lastX, lastY;
     private double deltaX, deltaY;
@@ -25,11 +28,24 @@ public final class Input {
             if (key < 0 || key > GLFW_KEY_LAST) {
                 return;
             }
-            if (action == GLFW_PRESS) {
+            boolean functionKey = key >= GLFW_KEY_F1 && key <= GLFW_KEY_F25;
+            if (textMode && !functionKey) {
+                if (action == GLFW_PRESS || action == GLFW_REPEAT) {
+                    textKeys[key] = true;
+                } else if (action == GLFW_RELEASE) {
+                    down[key] = false;
+                }
+            } else if (action == GLFW_PRESS) {
                 down[key] = true;
                 pressed[key] = true;
             } else if (action == GLFW_RELEASE) {
                 down[key] = false;
+            }
+        });
+
+        glfwSetCharCallback(window, (win, codepoint) -> {
+            if (textMode) {
+                typed.appendCodePoint(codepoint);
             }
         });
 
@@ -84,6 +100,18 @@ public final class Input {
 
     public boolean isCaptured() { return captured; }
 
+    /** Passe en mode texte. */
+    public void setTextMode(boolean enabled) {
+        textMode = enabled;
+        java.util.Arrays.fill(down, false);
+        java.util.Arrays.fill(textKeys, false);
+        typed.setLength(0);
+    }
+
+    public String typedText() { return typed.toString(); }
+
+    public boolean textKeyPressed(int key) { return textKeys[key]; }
+
     public void setCaptured(boolean capture) {
         if (capture == captured) {
             return;
@@ -100,6 +128,8 @@ public final class Input {
 
     public void endFrame() {
         java.util.Arrays.fill(pressed, false);
+        java.util.Arrays.fill(textKeys, false);
+        typed.setLength(0);
         deltaX = 0;
         deltaY = 0;
         leftClicked = false;
@@ -109,6 +139,7 @@ public final class Input {
 
     public void destroy() {
         glfwSetKeyCallback(window, null);
+        glfwSetCharCallback(window, null);
         glfwSetCursorPosCallback(window, null);
         glfwSetMouseButtonCallback(window, null);
         glfwSetScrollCallback(window, null);

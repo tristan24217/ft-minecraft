@@ -27,6 +27,9 @@ public sealed interface Message {
     /** Le joueur jette un exemplaire un bloc dans une direction. */
     record TossItem(byte block, double x, double y, double z, float dx, float dy, float dz) implements Message {}
 
+    /** Le joueur dit quelque chose dans le chat. */
+    record ChatSend(String text) implements Message {}
+
     /** Le client s'en va. */
     record Bye() implements Message {}
 
@@ -64,6 +67,9 @@ public sealed interface Message {
 
     /** Rammasage de l'objet. */
     record ItemCollected(int id, int playerId, byte block) implements Message {}
+
+    /** Une ligne de chat : from est le pseudo de celui qui parle, ou vide pour une annonce du serveur. */
+    record Chat(String from, String text) implements Message {}
 
     /** Le serveur refuse ou renvoie le client */
     record Disconnect(String reason) implements Message {}

@@ -5,7 +5,9 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.lwjgl.opengl.GL11.*;
@@ -114,6 +116,35 @@ public final class TextRenderer {
             width += PixelFont.get(text.charAt(i)).width() + SPACING;
         }
         return width * scale;
+    }
+
+    /**
+     * Coupe un texte en lignes d'au plus maxWidth pixels, entre les mot.
+     */
+    public List<String> wrap(String sentence, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : sentence.split(" ", -1)) {
+            String candidate = line.isEmpty() ? word : line + " " + word;
+            if (width(candidate) <= maxWidth) {
+                line.setLength(0);
+                line.append(candidate);
+                continue;
+            }
+            if (!line.isEmpty()) {
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+            for (int i = 0; i < word.length(); i++) {
+                if (!line.isEmpty() && width(line.toString() + word.charAt(i)) > maxWidth) {
+                    lines.add(line.toString());
+                    line.setLength(0);
+                }
+                line.append(word.charAt(i));
+            }
+        }
+        lines.add(line.toString());
+        return lines;
     }
 
     public void begin(int width, int height, int newScale) {
