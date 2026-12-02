@@ -112,6 +112,7 @@ public final class Game {
     private int myId;
     private boolean inventoryChanged;
     private final Map<Integer, RemotePlayer> remotePlayers = new LinkedHashMap<>();
+    private final Map<Integer, RemotePlayer> mobs = new LinkedHashMap<>();
     private PlayerRenderer playerRenderer;
     private final Vector4f projected = new Vector4f();
 
@@ -387,6 +388,16 @@ public final class Game {
                 if (collected.playerId() == myId) {
                     pickUp(Block.byId(collected.block()));
                 }
+            } else if (message instanceof Message.MobSpawned spawned) {
+                mobs.put(spawned.id(), new RemotePlayer(spawned.id(), "zombie", spawned.x(), spawned.y(),
+                        spawned.z(), spawned.yaw(), 0));
+            } else if (message instanceof Message.MobMoved moved) {
+                RemotePlayer mob = mobs.get(moved.id());
+                if (mob != null) {
+                    mob.moveTo(moved.x(), moved.y(), moved.z(), moved.yaw(), 0);
+                }
+            } else if (message instanceof Message.MobRemoved removed) {
+                mobs.remove(removed.id());
             } else if (message instanceof Message.Chat line) {
                 chat.add(line.from(), line.text(), glfwGetTime());
             } else if (message instanceof Message.Disconnect disconnect) {
@@ -582,6 +593,9 @@ public final class Game {
         followPlayer();
         for (RemotePlayer other : remotePlayers.values()) {
             other.update(dt);
+            for (RemotePlayer mob : mobs.values()) {
+                mob.update(dt);
+            }
         }
         clouds.update(camera.position, dt);
         interact(dt);
@@ -750,8 +764,8 @@ public final class Game {
         worldRenderer.renderOpaque(camera, aspect, fogColor, fogStart, fogEnd, RENDER_DISTANCE);
         worldRenderer.bindTextures(0);
         itemRenderer.render(camera, aspect, items.all(), brightness);
-        playerRenderer.render(camera, aspect, remotePlayers.values(), day.lightDirection(), day.lightColor(),
-                day.ambient(), fogColor, fogStart, fogEnd);
+        playerRenderer.render(camera, aspect, remotePlayers.values(), mobs.values(), day.lightDirection(),
+                day.lightColor(), day.ambient(), fogColor, fogStart, fogEnd);
         if (ambientOcclusionEnabled && !underwater) {
             ambientOcclusion.apply(scene, camera.projection(aspect));
         }
@@ -873,7 +887,8 @@ public final class Game {
                 String.format(Locale.ROOT, "Direction : %s (%.1f / %.1f)", facing(yaw), yaw, camera.pitchDegrees()),
                 "Biome : " + currentBiome().label,
                 "État : " + playerState() + "  Heure : " + day.clock(),
-                "Objets au sol : " + items.count() + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
+                "Objets au sol : " + items.count() + "  Monstres : " + mobs.size()
+                        + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
                 "",
                 heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1), // « Main 1 : sand x3 »
         };

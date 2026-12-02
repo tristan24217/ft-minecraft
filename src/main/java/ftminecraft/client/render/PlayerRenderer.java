@@ -20,6 +20,7 @@ import java.util.Collection;
 public final class PlayerRenderer {
     
     private static final float PIXEL = 1.8f / 32f;
+    private static final float ARMS_FORWARD = (float) (Math.PI / 2);
     private static final Vector3f SKIN = new Vector3f(0.85f, 0.66f, 0.50f);
     private static final Vector3f EYES = new Vector3f(0.12f, 0.12f, 0.18f);
     private static final Vector3f TROUSERS = new Vector3f(0.22f, 0.24f, 0.40f);
@@ -30,6 +31,11 @@ public final class PlayerRenderer {
             new Vector3f(0.85f, 0.65f, 0.15f), new Vector3f(0.55f, 0.30f, 0.65f), new Vector3f(0.15f, 0.60f, 0.65f),
             new Vector3f(0.90f, 0.45f, 0.20f), new Vector3f(0.45f, 0.45f, 0.45f),
     };
+    // Zombie : peau verte, chemise turquoise, pantalon violet foncé.
+    private static final Vector3f ZOMBIE_SKIN = new Vector3f(0.36f, 0.55f, 0.30f);
+    private static final Vector3f ZOMBIE_SHIRT = new Vector3f(0.15f, 0.50f, 0.55f);
+    private static final Vector3f ZOMBIE_TROUSERS = new Vector3f(0.27f, 0.22f, 0.50f);
+    private static final Vector3f ZOMBIE_EYES = new Vector3f(0.05f, 0.05f, 0.05f);
 
     private final ShaderProgram shader = new ShaderProgram("/shaders/player.vert", "/shaders/player.frag");
     private final int vao = glGenVertexArrays();
@@ -69,9 +75,10 @@ public final class PlayerRenderer {
         glBindVertexArray(0);
     }
 
-    public void render(Camera camera, float aspect, Collection<RemotePlayer> players, Vector3fc lightDirection,
-                       Vector3fc lightColor, Vector3fc ambient, Vector3fc fogColor, float fogStart, float fogEnd) {
-        if (players.isEmpty()) {
+    public void render(Camera camera, float aspect, Collection<RemotePlayer> players, Collection<RemotePlayer> zombies,
+                       Vector3fc lightDirection, Vector3fc lightColor, Vector3fc ambient, Vector3fc fogColor,
+                       float fogStart, float fogEnd) {
+        if (players.isEmpty() && zombies.isEmpty()) {
             return;
         }
         viewProjection.set(camera.viewProjection(aspect));
@@ -86,35 +93,47 @@ public final class PlayerRenderer {
         glBindVertexArray(vao);
 
         for (RemotePlayer player : players) {
-            // Repère du personnage.
-            body.translation((float) (player.position.x - camera.position.x),
-                            (float) (player.position.y - camera.position.y),
-                            (float) (player.position.z - camera.position.z))
-                    .rotateY(-player.yaw)
-                    .scale(PIXEL);
             Vector3f shirt = SHIRTS[Math.floorMod(player.name.hashCode(), SHIRTS.length)];
-            float swing = player.limbSwing();
-
-            // Jambes qui se balancent en sens opposés.
-            limb(-4, 12, -2, 4, 12, 4, swing, TROUSERS);
-            limb(0, 12, -2, 4, 12, 4, -swing, TROUSERS);
-            limb(-4, 12, -2.2f, 4.1f, 2, 4.4f, swing, SHOES, true);
-            limb(-0.1f, 12, -2.2f, 4.1f, 2, 4.4f, -swing, SHOES, true);
-            // Corps.
-            box(body, -4, 12, -2, 8, 12, 4, shirt);
-            // Bras qui fait le mouvement inverse des jambes.
-            limb(-8, 24, -2, 4, 12, 4, -swing, shirt);
-            limb(4, 24, -2, 4, 12, 4, swing, shirt);
-            // Tête qui suit le regard vers le haut ou le bas avec les yeux.
-            part.set(body).translate(0, 24, 0).rotateX(player.pitch);
-            box(part, -4, 0, -4, 8, 8, 8, SKIN);
-            box(part, -3, 3, -4.15f, 2, 1.5f, 0.2f, EYES);
-            box(part, 1, 3, -4.15f, 2, 1.5f, 0.2f, EYES);
+            character(camera, player, SKIN, EYES, shirt, TROUSERS, SHOES, false);
         }
+        for (RemotePlayer zombie : zombies) {
+            character(camera, zombie, ZOMBIE_SKIN, ZOMBIE_EYES, ZOMBIE_SHIRT, ZOMBIE_TROUSERS, ZOMBIE_TROUSERS, true);
+        }
+        
         glBindVertexArray(0);
     }
 
-     /** Membre qui pend sous son pivot et tourne autour de lui. */
+    /** Dessin d'un personnage du jeu (joueur et zombie). */
+    private void character(Camera camera, RemotePlayer who, Vector3f skin, Vector3f eyes, Vector3f shirt,
+                           Vector3f trousers, Vector3f shoes, boolean armsForward) {
+        // Repère du personnage.
+        body.translation((float) (who.position.x - camera.position.x),
+                        (float) (who.position.y - camera.position.y),
+                        (float) (who.position.z - camera.position.z))
+                .rotateY(-who.yaw)
+                .scale(PIXEL);
+        float swing = who.limbSwing();
+
+        // Jambes qui se balancent en sens opposés.
+        limb(-4, 12, -2, 4, 12, 4, swing, trousers);
+        limb(0, 12, -2, 4, 12, 4, -swing, trousers);
+        limb(-4, 12, -2.2f, 4.1f, 2, 4.4f, swing, shoes, true);
+        limb(-0.1f, 12, -2.2f, 4.1f, 2, 4.4f, -swing, shoes, true);
+        // Corps.
+        box(body, -4, 12, -2, 8, 12, 4, shirt);
+        // Bras dans la position inverse des jambes, ou tendus vers l'avant qui ballottent un peu.
+        float leftArm = armsForward ? ARMS_FORWARD + swing * 0.2f : -swing;
+        float rightArm = armsForward ? ARMS_FORWARD - swing * 0.2f : swing;
+        limb(-8, 24, -2, 4, 12, 4, leftArm, armsForward ? skin : shirt);
+        limb(4, 24, -2, 4, 12, 4, rightArm, armsForward ? skin : shirt);
+        // Tête (pivot au cou), qui suit le regard vers le haut ou le bas, avec deux yeux sur l'avant (-Z).
+        part.set(body).translate(0, 24, 0).rotateX(who.pitch);
+        box(part, -4, 0, -4, 8, 8, 8, skin);
+        box(part, -3, 3, -4.15f, 2, 1.5f, 0.2f, eyes);
+        box(part, 1, 3, -4.15f, 2, 1.5f, 0.2f, eyes);
+    }
+
+    /** Membre qui pend sous son pivot et tourne autour de lui. */
     private void limb(float x, float pivotY, float z, float w, float h, float d, float angle, Vector3f color) {
         limb(x, pivotY, z, w, h, d, angle, color, false);
     }

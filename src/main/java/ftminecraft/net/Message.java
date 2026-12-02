@@ -68,6 +68,15 @@ public sealed interface Message {
     /** Rammasage de l'objet. */
     record ItemCollected(int id, int playerId, byte block) implements Message {}
 
+    /** Apparition d'un monstre. */
+    record MobSpawned(int id, byte type, double x, double y, double z, float yaw) implements Message {}
+
+    /** Nouvelle position et direction d'un monstre. */
+    record MobMoved(int id, double x, double y, double z, float yaw) implements Message {}
+
+    /** Un monstre a disparu. */
+    record MobRemoved(int id) implements Message {}
+
     /** Une ligne de chat : from est le pseudo de celui qui parle, ou vide pour une annonce du serveur. */
     record Chat(String from, String text) implements Message {}
 

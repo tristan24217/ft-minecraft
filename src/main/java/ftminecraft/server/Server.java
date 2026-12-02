@@ -44,6 +44,7 @@ public final class Server {
     private final WorldEdits edits;
     private final ServerWorld world;
     private final ItemManager items;
+    private final MobManager mobs;
     private final Queue<Connection> incoming = new ConcurrentLinkedQueue<>();
     private final List<Session> sessions = new ArrayList<>();
     private final Queue<String> consoleMessages = new ConcurrentLinkedQueue<>();
@@ -62,6 +63,7 @@ public final class Server {
         this.edits = new WorldEdits(directory);
         this.world = new ServerWorld(seed, edits);
         this.items = new ItemManager(world, message -> broadcast(message, null));
+        this.mobs = new MobManager(world, message -> broadcast(message, null));
         this.time = startTime - Math.floor(startTime);
     }
 
@@ -179,8 +181,9 @@ public final class Server {
             chat("", "[Serveur] " + said);
         }
 
-        // Les positions de ceux qui ont bougé, aux autres.
+        // Les positions des items qui ont bougé seulement.
         items.tick(sessions, TICK);
+        mobs.tick(sessions, TICK, DayCycle.dayLightAt(time), ticks);
         for (Session session : sessions) {
             if (session.moved && session.announced) {
                 PlayerSave.State s = session.state;
@@ -285,6 +288,7 @@ public final class Server {
         session.welcomed = true;
         session.connection.send(new Message.Welcome(session.id, seed, time, saved, session.inventory.toBytes()));
         items.sendAllTo(session);
+        mobs.sendAllTo(session);
         for (Session other : sessions) {
             if (other != session && other.announced) {
                 session.connection.send(joined(other));

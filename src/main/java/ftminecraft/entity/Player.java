@@ -56,6 +56,7 @@ public final class Player {
     public boolean isNoclip() { return noclip; }
     public boolean isOnGround() { return onGround; }
     public boolean isSwimming() { return swimming; }
+    public boolean isBlockedSideways() { return blockedSideways; }
 
     public void setFlying(boolean flying) {
         this.flying = flying;

@@ -1,0 +1,153 @@
+package ftminecraft.server;
+
+import ftminecraft.entity.PlayerSave;
+import ftminecraft.net.Message;
+import ftminecraft.world.Block;
+import ftminecraft.world.Chunk;
+
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.function.Consumer;
+
+/**
+ * Apparition des monstres autour des joueurs
+ */
+final class MobManager {
+
+    private static final int MAX_MOBS = 40;
+    private static final int MAX_NEAR_PLAYER = 8;
+    private static final double NEAR_DISTANCE = 64;
+    private static final double SPAWN_MIN = 24;
+    private static final double SPAWN_MAX = 48;
+    private static final double DESPAWN_DISTANCE = 96;
+    private static final float NIGHT = 0.25f;          // lumière du jour en dessous de laquelle les mobs sortent
+    private static final float DAY = 0.6f;
+    private static final double SUNRISE_CHANCE = 1.0 / (10 * Server.TICKS_PER_SECOND);
+    private static final int SPAWN_INTERVAL = Server.TICKS_PER_SECOND;
+
+    // Un monstre qui n'as pas beaucoup bougé n'est pas renvoyé.
+    private static final double MOVE_THRESHOLD_SQUARED = 0.01 * 0.01;
+    private static final double TURN_THRESHOLD = Math.toRadians(1);
+
+    private final ServerWorld world;
+    private final Consumer<Message> broadcast;
+    private final Map<Integer, Mob> mobs = new LinkedHashMap<>();
+    private final Random random = new Random();
+    private int nextId = 1;
+
+    MobManager(ServerWorld world, Consumer<Message> broadcast) {
+        this.world = world;
+        this.broadcast = broadcast;
+    }
+
+    int count() {
+        return mobs.size();
+    }
+
+    /** Les monstres déjà là pour un joueur qui arrive. */
+    void sendAllTo(Session session) {
+        for (Mob mob : mobs.values()) {
+            session.connection.send(spawnMessage(mob));
+        }
+    }
+
+    void tick(List<Session> sessions, double dt, float daylight, long tick) {
+        if (daylight < NIGHT && tick % SPAWN_INTERVAL == 0) {
+            for (Session session : sessions) {
+                if (session.announced && session.state != null && mobs.size() < MAX_MOBS
+                        && countNear(session.state) < MAX_NEAR_PLAYER) {
+                    trySpawnAround(session.state, sessions);
+                }
+            }
+        }
+
+        Iterator<Mob> it = mobs.values().iterator();
+        while (it.hasNext()) {
+            Mob mob = it.next();
+            boolean sunrise = daylight > DAY && random.nextDouble() < SUNRISE_CHANCE;
+            if (sunrise || nearestPlayer(mob.body.position.x, mob.body.position.z, sessions) > DESPAWN_DISTANCE) {
+                it.remove();
+                broadcast.accept(new Message.MobRemoved(mob.id));
+                continue;
+            }
+            world.ensureAround(mob.body.position.x, mob.body.position.z);
+            mob.wander(random, dt);
+            mob.body.update(world.world(), mob.controls, dt);
+
+            if (mob.body.position.distanceSquared(mob.sentPosition) > MOVE_THRESHOLD_SQUARED
+                    || Math.abs(Mob.wrapAngle(mob.yaw - mob.sentYaw)) > TURN_THRESHOLD) {
+                mob.sentPosition.set(mob.body.position);
+                mob.sentYaw = mob.yaw;
+                broadcast.accept(new Message.MobMoved(mob.id, mob.body.position.x, mob.body.position.y,
+                        mob.body.position.z, mob.yaw));
+            }
+        }
+    }
+
+    /** Un essai d'apparition à une distance au hasard de ce joueur, sur un sol où il y a la place. */
+    private void trySpawnAround(PlayerSave.State player, List<Session> sessions) {
+        double angle = random.nextDouble() * 2 * Math.PI;
+        double distance = SPAWN_MIN + random.nextDouble() * (SPAWN_MAX - SPAWN_MIN);
+        int x = (int) Math.floor(player.x() + Math.cos(angle) * distance);
+        int z = (int) Math.floor(player.z() + Math.sin(angle) * distance);
+        if (nearestPlayer(x + 0.5, z + 0.5, sessions) < SPAWN_MIN) {
+            return;
+        }
+        int y = groundY(x, z);
+        if (y < 0) {
+            return;
+        }
+        Mob mob = new Mob(nextId++, Mob.Type.ZOMBIE, x + 0.5, y, z + 0.5, (float) (random.nextDouble() * 2 * Math.PI));
+        mobs.put(mob.id, mob);
+        broadcast.accept(spawnMessage(mob));
+    }
+
+    /**
+     * Hauteur où poser des pieds en (x, z)
+     */
+    private int groundY(int x, int z) {
+        world.ensureAround(x + 0.5, z + 0.5);
+        for (int y = Chunk.HEIGHT - 3; y > 0; y--) {
+            Block block = world.block(x, y, z);
+            if (block == Block.AIR || block.plant) {
+                continue;
+            }
+            if (!block.isSolid() || block == Block.CACTUS || block.name().endsWith("_LEAVES")) {
+                return -1;
+            }
+            return y + 1;
+        }
+        return -1;
+    }
+
+    private int countNear(PlayerSave.State player) {
+        int count = 0;
+        for (Mob mob : mobs.values()) {
+            double dx = mob.body.position.x - player.x();
+            double dz = mob.body.position.z - player.z();
+            if (dx * dx + dz * dz < NEAR_DISTANCE * NEAR_DISTANCE) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Distance horizontale au joueur le plus proche. */
+    private static double nearestPlayer(double x, double z, List<Session> sessions) {
+        double best = Double.POSITIVE_INFINITY;
+        for (Session session : sessions) {
+            if (session.announced && session.state != null) {
+                best = Math.min(best, Math.hypot(session.state.x() - x, session.state.z() - z));
+            }
+        }
+        return best;
+    }
+
+    private static Message.MobSpawned spawnMessage(Mob mob) {
+        return new Message.MobSpawned(mob.id, (byte) mob.type.ordinal(), mob.body.position.x, mob.body.position.y,
+                mob.body.position.z, mob.yaw);
+    }
+}

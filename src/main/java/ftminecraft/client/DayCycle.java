@@ -88,6 +88,13 @@ public final class DayCycle {
     public float daylight() { return daylight; }
     public float sunset() { return sunset; }
 
+    /** Lumière du jour pour savoir quand faire spawn les monstres */
+    public static float dayLightAt(double time) {
+        double angle = (time - 0.25) * 2 * Math.PI;
+        double height = Math.sin(angle) / Math.sqrt(1 + 0.35 * 0.35);
+        return smoothstep(-0.18f, 0.12f, (float) height);
+    }
+
     private static float smoothstep(float edge0, float edge1, float x) {
         float t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
         return t * t * (3 - 2 * t);
