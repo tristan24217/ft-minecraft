@@ -22,6 +22,7 @@ final class Mob {
     final Player body = new Player();
     final Player.Controls controls = new Player.Controls();
     float yaw;
+    final float sunriseLimit; // disparaît quand la lumière du jour dépasse cette valeur
 
     // Dernier état envoyé aux clients
     final Vector3d sentPosition = new Vector3d();
@@ -32,10 +33,11 @@ final class Mob {
     private double stateTime;
     private double blockedTime;
 
-    Mob(int id, Type type, double x, double y, double z, float yaw) {
+    Mob(int id, Type type, double x, double y, double z, float yaw, float sunriseLimit) {
         this.id = id;
         this.type = type;
         this.yaw = yaw;
+        this.sunriseLimit = sunriseLimit;
         body.teleport(x, y, z);
         sentPosition.set(body.position);
     }

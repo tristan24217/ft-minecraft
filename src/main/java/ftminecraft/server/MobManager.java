@@ -24,8 +24,8 @@ final class MobManager {
     private static final double SPAWN_MAX = 48;
     private static final double DESPAWN_DISTANCE = 96;
     private static final float NIGHT = 0.25f;          // lumière du jour en dessous de laquelle les mobs sortent
-    private static final float DAY = 0.6f;
-    private static final double SUNRISE_CHANCE = 1.0 / (10 * Server.TICKS_PER_SECOND);
+    private static final float SUNRISE_FIRST = 0.6f;
+    private static final float SUNRISE_LAST = 0.95f;
     private static final int SPAWN_INTERVAL = Server.TICKS_PER_SECOND;
 
     // Un monstre qui n'as pas beaucoup bougé n'est pas renvoyé.
@@ -67,8 +67,7 @@ final class MobManager {
         Iterator<Mob> it = mobs.values().iterator();
         while (it.hasNext()) {
             Mob mob = it.next();
-            boolean sunrise = daylight > DAY && random.nextDouble() < SUNRISE_CHANCE;
-            if (sunrise || nearestPlayer(mob.body.position.x, mob.body.position.z, sessions) > DESPAWN_DISTANCE) {
+            if (daylight > mob.sunriseLimit || nearestPlayer(mob.body.position.x, mob.body.position.z, sessions) > DESPAWN_DISTANCE) {
                 it.remove();
                 broadcast.accept(new Message.MobRemoved(mob.id));
                 continue;
@@ -100,7 +99,8 @@ final class MobManager {
         if (y < 0) {
             return;
         }
-        Mob mob = new Mob(nextId++, Mob.Type.ZOMBIE, x + 0.5, y, z + 0.5, (float) (random.nextDouble() * 2 * Math.PI));
+        Mob mob = new Mob(nextId++, Mob.Type.ZOMBIE, x + 0.5, y, z + 0.5, (float) (random.nextDouble() * 2 * Math.PI),
+                SUNRISE_FIRST + random.nextFloat() * (SUNRISE_LAST - SUNRISE_FIRST));
         mobs.put(mob.id, mob);
         broadcast.accept(spawnMessage(mob));
     }
