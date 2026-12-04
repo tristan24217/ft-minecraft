@@ -390,11 +390,11 @@ public final class Game {
                 }
             } else if (message instanceof Message.MobSpawned spawned) {
                 mobs.put(spawned.id(), new RemotePlayer(spawned.id(), "zombie", spawned.x(), spawned.y(),
-                        spawned.z(), spawned.yaw(), 0));
+                        spawned.z(), spawned.yaw(), spawned.pitch()));
             } else if (message instanceof Message.MobMoved moved) {
                 RemotePlayer mob = mobs.get(moved.id());
                 if (mob != null) {
-                    mob.moveTo(moved.x(), moved.y(), moved.z(), moved.yaw(), 0);
+                    mob.moveTo(moved.x(), moved.y(), moved.z(), moved.yaw(), moved.pitch());
                 }
             } else if (message instanceof Message.MobRemoved removed) {
                 mobs.remove(removed.id());
@@ -593,9 +593,9 @@ public final class Game {
         followPlayer();
         for (RemotePlayer other : remotePlayers.values()) {
             other.update(dt);
-            for (RemotePlayer mob : mobs.values()) {
-                mob.update(dt);
-            }
+        }
+        for (RemotePlayer mob : mobs.values()) {
+            mob.update(dt);
         }
         clouds.update(camera.position, dt);
         interact(dt);

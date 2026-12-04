@@ -167,12 +167,6 @@ public final class Server {
                 if (session.welcomed) {
                     chat("", session.name + " est parti");
                 }
-                if (session.name != null) {
-                    System.out.println("[serveur] " + session.name + " est parti");
-                }
-                if (session.welcomed) {
-                    System.out.println("[serveur] " + session.name + " est parti");
-                }
             }
         }
 
@@ -213,7 +207,9 @@ public final class Server {
 
     private void handle(Session session, Message message) {
         if (message instanceof Message.Hello hello) {
-            welcome(session, hello);
+            if (!session.welcomed) {
+                welcome(session, hello);
+            }
         } else if (!session.welcomed) {
             return; // rien n'est accepté avant le message Hello
         } else if (message instanceof Message.PlayerMove move) {
@@ -319,7 +315,7 @@ public final class Server {
 
     /** Pseudo limité aux lettres, chiffres, "_" et "-", 16 caractères max. */
     private String cleanName(String name) {
-        String clean = name == null ? "" : name.replace("[^A-Za-z0-9_-]", "");
+        String clean = name == null ? "" : name.replaceAll("[^A-Za-z0-9_-]", "");
         if (clean.isEmpty()) {
             clean = "Joueur";
         }

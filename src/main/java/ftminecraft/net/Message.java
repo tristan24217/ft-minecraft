@@ -69,10 +69,10 @@ public sealed interface Message {
     record ItemCollected(int id, int playerId, byte block) implements Message {}
 
     /** Apparition d'un monstre. */
-    record MobSpawned(int id, byte type, double x, double y, double z, float yaw) implements Message {}
+    record MobSpawned(int id, byte type, double x, double y, double z, float yaw, float pitch) implements Message {}
 
     /** Nouvelle position et direction d'un monstre. */
-    record MobMoved(int id, double x, double y, double z, float yaw) implements Message {}
+    record MobMoved(int id, double x, double y, double z, float yaw, float pitch) implements Message {}
 
     /** Un monstre a disparu. */
     record MobRemoved(int id) implements Message {}

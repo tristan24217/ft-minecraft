@@ -15,7 +15,7 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 5;
+    public static final int PROTOCOL_VERSION = 6;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
     private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8;
@@ -74,6 +74,7 @@ public final class MessageCodec {
                 out.writeDouble(m.y());
                 out.writeDouble(m.z());
                 out.writeFloat(m.yaw());
+                out.writeFloat(m.pitch());
             } else if (message instanceof Message.MobMoved m) {
                 out.writeByte(MOB_MOVED);
                 out.writeInt(m.id());
@@ -81,6 +82,7 @@ public final class MessageCodec {
                 out.writeDouble(m.y());
                 out.writeDouble(m.z());
                 out.writeFloat(m.yaw());
+                out.writeFloat(m.pitch());
             } else if (message instanceof Message.MobRemoved m) {
                 out.writeByte(MOB_REMOVED);
                 out.writeInt(m.id());
@@ -253,9 +255,9 @@ public final class MessageCodec {
             case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte());
             case CHAT -> message = new Message.Chat(in.readUTF(), in.readUTF());
             case MOB_SPAWNED -> message = new Message.MobSpawned(in.readInt(), in.readByte(), in.readDouble(),
-                    in.readDouble(), in.readDouble(), in.readFloat());
+                    in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat());
             case MOB_MOVED -> message = new Message.MobMoved(in.readInt(), in.readDouble(), in.readDouble(),
-                    in.readDouble(), in.readFloat());
+                    in.readDouble(), in.readFloat(), in.readFloat());
             case MOB_REMOVED -> message = new Message.MobRemoved(in.readInt());
             default -> throw new IOException("type de message inconnu : " + type);
         }

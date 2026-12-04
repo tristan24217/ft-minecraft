@@ -23,6 +23,10 @@ final class MobManager {
     private static final double SPAWN_MIN = 24;
     private static final double SPAWN_MAX = 48;
     private static final double DESPAWN_DISTANCE = 96;
+    private static final double DETECT_DISTANCE = 32;
+    private static final double LOSE_DISTANCE = 40;
+    private static final double DETECT_HEIGHT = 12;
+    private static final double PERSONAL_SPACE = 1.0;
     private static final float NIGHT = 0.25f;          // lumière du jour en dessous de laquelle les mobs sortent
     private static final float SUNRISE_FIRST = 0.6f;
     private static final float SUNRISE_LAST = 0.95f;
@@ -73,15 +77,25 @@ final class MobManager {
                 continue;
             }
             world.ensureAround(mob.body.position.x, mob.body.position.z);
-            mob.wander(random, dt);
+            Session target = chooseTarget(mob, sessions);
+            if (target != null) {
+                mob.targetId = target.id;
+                double[] push = personalSpace(mob);
+                mob.chase(target.state, push[0], push[1], random, dt);
+            } else {
+                mob.targetId = -1;
+                mob.wander(random, dt);
+            }
             mob.body.update(world.world(), mob.controls, dt);
 
             if (mob.body.position.distanceSquared(mob.sentPosition) > MOVE_THRESHOLD_SQUARED
-                    || Math.abs(Mob.wrapAngle(mob.yaw - mob.sentYaw)) > TURN_THRESHOLD) {
+                    || Math.abs(Mob.wrapAngle(mob.yaw - mob.sentYaw)) > TURN_THRESHOLD
+                    || Math.abs(mob.pitch - mob.sentPitch) > TURN_THRESHOLD) {
                 mob.sentPosition.set(mob.body.position);
                 mob.sentYaw = mob.yaw;
+                mob.sentPitch = mob.pitch;
                 broadcast.accept(new Message.MobMoved(mob.id, mob.body.position.x, mob.body.position.y,
-                        mob.body.position.z, mob.yaw));
+                        mob.body.position.z, mob.yaw, mob.pitch));
             }
         }
     }
@@ -123,6 +137,48 @@ final class MobManager {
         return -1;
     }
 
+    private static Session chooseTarget(Mob mob, List<Session> sessions) {
+        Session best = null;
+        double bestDistance = DETECT_DISTANCE;
+        for (Session session : sessions) {
+            if (!session.announced || session.state == null || !session.connection.isOpen()) {
+                continue;
+            }
+            double distance = Math.hypot(session.state.x() - mob.body.position.x, session.state.z() - mob.body.position.z);
+            if (Math.abs(session.state.y() - mob.body.position.y) > DETECT_HEIGHT) {
+                continue;
+            }
+            if (session.id == mob.targetId && distance < LOSE_DISTANCE) {
+                return session;
+            }
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = session;
+            }
+        }
+        return best;
+    }
+
+    /** Écarte ce monstre de ses voisins trop proches. */
+    private double[] personalSpace(Mob mob) {
+        double pushX = 0;
+        double pushZ = 0;
+        for (Mob other : mobs.values()) {
+            if (other == mob) {
+                continue;
+            }
+            double dx = mob.body.position.x - other.body.position.x;
+            double dz = mob.body.position.z - other.body.position.z;
+            double distance = Math.hypot(dx, dz);
+            if (distance < PERSONAL_SPACE && distance > 1e-6) {
+                double strength = 1.5 * (PERSONAL_SPACE - distance) / PERSONAL_SPACE;
+                pushX += dx / distance * strength;
+                pushZ += dz / distance * strength;
+            }
+        }
+        return new double[] {pushX, pushZ};
+    }
+
     private int countNear(PlayerSave.State player) {
         int count = 0;
         for (Mob mob : mobs.values()) {
@@ -148,6 +204,6 @@ final class MobManager {
 
     private static Message.MobSpawned spawnMessage(Mob mob) {
         return new Message.MobSpawned(mob.id, (byte) mob.type.ordinal(), mob.body.position.x, mob.body.position.y,
-                mob.body.position.z, mob.yaw);
+                mob.body.position.z, mob.yaw, mob.pitch);
     }
 }
