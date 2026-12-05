@@ -64,7 +64,7 @@ public final class Player {
         push.x += x;
         push.z += z;
         if (!flying) {
-            velocity.y = Math.max(velocity.y, z);
+            velocity.y = Math.max(velocity.y, y);
         }
     }
     public boolean isBlockedSideways() { return blockedSideways; }

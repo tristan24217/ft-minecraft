@@ -51,7 +51,7 @@ final class MobManager {
     private static final float SUNRISE_LAST = 0.95f;
     private static final int SPAWN_INTERVAL = Server.TICKS_PER_SECOND;
 
-    // Un monstre qui n'as pas beaucoup bougé n'est pas renvoyé.
+    // Un monstre qui n'a pas beaucoup bougé n'est pas renvoyé.
     private static final double MOVE_THRESHOLD_SQUARED = 0.01 * 0.01;
     private static final double TURN_THRESHOLD = Math.toRadians(1);
 

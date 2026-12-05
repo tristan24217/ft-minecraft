@@ -179,7 +179,6 @@ public final class Server {
             chat("", "[Serveur] " + said);
         }
 
-        // Les positions des items qui ont bougé seulement.
         regenerate();
         items.tick(sessions, TICK);
         mobs.tick(sessions, TICK, DayCycle.dayLightAt(time), ticks);

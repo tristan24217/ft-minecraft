@@ -687,6 +687,7 @@ public final class Game {
         connection.send(new Message.Respawn());
         placePlayerOnGround(options.startX(), options.startZ());
         player.velocity.set(0, 0, 0);
+        player.push.set(0, 0, 0);
         followPlayer();
         sendMove();
         input.setCaptured(true);

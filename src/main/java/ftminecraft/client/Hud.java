@@ -127,7 +127,7 @@ public final class Hud {
         }
     }
 
-    /** Dessine un coeur à l'aide du morif. */
+    /** Dessine un coeur à l'aide du motif. */
     private void heart(int x, int y, int s, int[] leftColors, int[] rightColors) {
         for (int row = 0; row < HEART.length; row++) {
             String line = HEART[row];
