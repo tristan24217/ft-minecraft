@@ -1,5 +1,6 @@
 package ftminecraft.server;
 
+import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Message;
 import ftminecraft.world.Block;
@@ -27,6 +28,23 @@ final class MobManager {
     private static final double LOSE_DISTANCE = 40;
     private static final double DETECT_HEIGHT = 12;
     private static final double PERSONAL_SPACE = 1.0;
+
+    // Combat
+    private static final double ATTACK_REACH = 1.7; // Portée d'attaque du zombie
+    private static final double ATTACK_HEIGHT = 1.5;
+    private static final double ATTACK_INTERVAL = 1.0;
+    private static final int ZOMBIE_DAMAGE = 3;
+    private static final int PLAYER_DAMAGE = 4;
+    private static final double PLAYER_REACH = 6.0;
+    private static final int MOB_INVULNERABLE_TICKS = 10;
+    private static final double KNOCKBACK = 7.0;
+    private static final double KNOCKBACK_UP = 5.0;
+    
+    /** Le serveur gère les PV des joueurs. */
+    interface PlayerDamage {
+        void hurt(Session victim, int amount, double knockX, double knockY, double knockZ, String cause);
+    }
+
     private static final float NIGHT = 0.25f;          // lumière du jour en dessous de laquelle les mobs sortent
     private static final float SUNRISE_FIRST = 0.6f;
     private static final float SUNRISE_LAST = 0.95f;
@@ -38,13 +56,42 @@ final class MobManager {
 
     private final ServerWorld world;
     private final Consumer<Message> broadcast;
+    private final PlayerDamage damage;
     private final Map<Integer, Mob> mobs = new LinkedHashMap<>();
     private final Random random = new Random();
     private int nextId = 1;
 
-    MobManager(ServerWorld world, Consumer<Message> broadcast) {
+    MobManager(ServerWorld world, Consumer<Message> broadcast, PlayerDamage damage) {
         this.world = world;
         this.broadcast = broadcast;
+        this.damage = damage;
+    }
+
+    /**
+     * Application des dégats du joueur sur le monstre par le serveur
+     */
+    void attack(Session attacker, int mobId, long tick) {
+        Mob mob = mobs.get(mobId);
+        PlayerSave.State s = attacker.state;
+        if (mob == null || s == null || attacker.dead || tick - mob.lastHurtTick < MOB_INVULNERABLE_TICKS) {
+            return;
+        }
+        double dx = mob.body.position.x - s.x();
+        double dy = (mob.body.position.y + 0.9) - (s.y() + Player.EYE_HEIGHT);
+        double dz = mob.body.position.z - s.z();
+        if (dx * dx + dy * dy + dz * dz > PLAYER_REACH * PLAYER_REACH) {
+            return;
+        }
+        mob.lastHurtTick = tick;
+        mob.health -= PLAYER_DAMAGE;
+        mob.targetId = attacker.id;
+        double horizontal = Math.max(1e-6, Math.hypot(dx, dz));
+        mob.body.knockback(dx / horizontal * KNOCKBACK, KNOCKBACK_UP, dz / horizontal * KNOCKBACK);
+        broadcast.accept(new Message.MobHurt(mob.id));
+        if (mob.health <= 0) {
+            mobs.remove(mob.id);
+            broadcast.accept(new Message.MobRemoved(mob.id));
+        }
     }
 
     int count() {
@@ -82,6 +129,7 @@ final class MobManager {
                 mob.targetId = target.id;
                 double[] push = personalSpace(mob);
                 mob.chase(target.state, push[0], push[1], random, dt);
+                strike(mob, target, dt);
             } else {
                 mob.targetId = -1;
                 mob.wander(random, dt);
@@ -137,11 +185,28 @@ final class MobManager {
         return -1;
     }
 
+    /** Le zombie frappe sa cible */
+    private void strike(Mob mob, Session target, double dt) {
+        mob.attackCooldown -= dt;
+        PlayerSave.State s = target.state;
+        double dx = s.x() - mob.body.position.x;
+        double dz = s.z() - mob.body.position.z;
+        double distance = Math.hypot(dx, dz);
+        if (mob.attackCooldown > 0 || distance > ATTACK_REACH
+                || Math.abs(s.y() - mob.body.position.y) > ATTACK_HEIGHT) {
+            return;
+        }
+        mob.attackCooldown = ATTACK_INTERVAL;
+        distance = Math.max(1e-6, distance);
+        damage.hurt(target, ZOMBIE_DAMAGE, dx / distance * KNOCKBACK, KNOCKBACK_UP, dz / distance * KNOCKBACK,
+                "un zombie");
+    }
+
     private static Session chooseTarget(Mob mob, List<Session> sessions) {
         Session best = null;
         double bestDistance = DETECT_DISTANCE;
         for (Session session : sessions) {
-            if (!session.announced || session.state == null || !session.connection.isOpen()) {
+            if (!session.announced || session.state == null || session.dead || !session.connection.isOpen()) {
                 continue;
             }
             double distance = Math.hypot(session.state.x() - mob.body.position.x, session.state.z() - mob.body.position.z);
@@ -195,7 +260,7 @@ final class MobManager {
     private static double nearestPlayer(double x, double z, List<Session> sessions) {
         double best = Double.POSITIVE_INFINITY;
         for (Session session : sessions) {
-            if (session.announced && session.state != null) {
+            if (session.welcomed && session.state != null) {
                 best = Math.min(best, Math.hypot(session.state.x() - x, session.state.z() - z));
             }
         }

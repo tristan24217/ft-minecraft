@@ -135,7 +135,7 @@ final class ItemManager {
         double bestDistance = Double.MAX_VALUE;
         for (Session session : sessions) {
             PlayerSave.State s = session.state;
-            if (!session.announced || s == null || !session.connection.isOpen() || !inReach(item, s)
+            if (!session.announced || s == null || session.dead || !session.connection.isOpen() || !inReach(item, s)
                     || !session.inventory.hasRoomFor(item.block)) {
                 continue;
             }

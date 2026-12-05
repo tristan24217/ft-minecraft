@@ -13,6 +13,7 @@ public final class Player {
     public static final double WIDTH = 0.6;
     public static final double HEIGHT = 1.8;
     public static final double EYE_HEIGHT = 1.62;
+    public static final int MAX_HEALTH = 20; // Le joueur a 10 coeurs
     private static final double HALF_WIDTH = WIDTH / 2;
     private static final double SKIN = 1.0e-4;
 
@@ -23,13 +24,14 @@ public final class Player {
 
     private static final double GRAVITY = 28.0;
     private static final double TERMINAL_SPEED = 60.0;
-    private static final double JUMP_SPEED = 8.4;      // saut d'environ 1,25 bloc
+    private static final double JUMP_SPEED = 8.4; // saut d'environ 1,25 bloc
     private static final double SWIM_UP_SPEED = 3.0;
     private static final double SINK_SPEED = 3.0;
     private static final double WATER_EXIT_SPEED = 9.2;
     private static final double SWIM_DEPTH = 1.4;
     private static final double MAX_STEP_TIME = 1.0 / 120.0;
     private static final double MAX_STEP_DISTANCE = 0.4;
+    private static final double PUSH_DRAG = 6.0;
 
     /** Ce que le joueur demande pendant une image. */
     public static final class Controls {
@@ -44,6 +46,7 @@ public final class Player {
 
     public final Vector3d position = new Vector3d();
     public final Vector3d velocity = new Vector3d();
+    public final Vector3d push = new Vector3d(); // recul pendant un coup
 
     private boolean flying;
     private boolean noclip;
@@ -56,6 +59,14 @@ public final class Player {
     public boolean isNoclip() { return noclip; }
     public boolean isOnGround() { return onGround; }
     public boolean isSwimming() { return swimming; }
+    /** Calcul du recul après un coup */
+    public void knockback(double x, double y, double z) {
+        push.x += x;
+        push.z += z;
+        if (!flying) {
+            velocity.y = Math.max(velocity.y, z);
+        }
+    }
     public boolean isBlockedSideways() { return blockedSideways; }
 
     public void setFlying(boolean flying) {
@@ -112,8 +123,9 @@ public final class Player {
         }
         double sin = Math.sin(controls.yaw);
         double cos = Math.cos(controls.yaw);
-        velocity.x = (forward * sin + right * cos) * speed;
-        velocity.z = (-forward * cos + right * sin) * speed;
+        velocity.x = (forward * sin + right * cos) * speed + push.x;
+        velocity.z = (-forward * cos + right * sin) * speed + push.z;
+        push.mul(Math.exp(-PUSH_DRAG * dt));
         if (flying) {
             velocity.y = ((controls.jump ? 1 : 0) - (controls.descend ? 1 : 0)) * speed;
         }

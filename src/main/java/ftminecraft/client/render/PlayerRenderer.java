@@ -113,6 +113,7 @@ public final class PlayerRenderer {
                 .rotateY(-who.yaw)
                 .scale(PIXEL);
         float swing = who.limbSwing();
+        shader.setFloat("uHurt", who.hurtTint());
 
         // Jambes qui se balancent en sens opposés.
         limb(-4, 12, -2, 4, 12, 4, swing, trousers);

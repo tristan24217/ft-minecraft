@@ -31,6 +31,9 @@ final class Mob {
     float pitch;
     final float sunriseLimit; // disparaît quand la lumière du jour dépasse cette valeur
     int targetId = -1;
+    int health = 20;
+    long lastHurtTick = -1000; // invulnérabilité d'1s
+    double attackCooldown; // Temps entre deux attaques
 
     // Dernier état envoyé aux clients
     final Vector3d sentPosition = new Vector3d();

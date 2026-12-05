@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.LockSupport;
 
 import ftminecraft.client.DayCycle;
+import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
 import ftminecraft.net.LanAddresses;
@@ -38,6 +39,9 @@ public final class Server {
     // Déconnexion du client au bout 30 s sans réponse
     private static final double TIMEOUT_SECONDS = 30;
     private static final int MAX_CHAT_LENGTH = 100;
+    private static final int INVULNERABLE_TICKS = 10;
+    private static final int REGEN_DELAY_TICKS = 5 * TICKS_PER_SECOND;
+    private static final int REGEN_INTERVAL_TICKS = 3 * TICKS_PER_SECOND; // récupération d'un demi-coeur / 3s
 
     private final long seed;
     private final Path directory;
@@ -63,7 +67,7 @@ public final class Server {
         this.edits = new WorldEdits(directory);
         this.world = new ServerWorld(seed, edits);
         this.items = new ItemManager(world, message -> broadcast(message, null));
-        this.mobs = new MobManager(world, message -> broadcast(message, null));
+        this.mobs = new MobManager(world, message -> broadcast(message, null), this::hurtPlayer);
         this.time = startTime - Math.floor(startTime);
     }
 
@@ -176,6 +180,7 @@ public final class Server {
         }
 
         // Les positions des items qui ont bougé seulement.
+        regenerate();
         items.tick(sessions, TICK);
         mobs.tick(sessions, TICK, DayCycle.dayLightAt(time), ticks);
         for (Session session : sessions) {
@@ -217,14 +222,14 @@ public final class Server {
             session.state = new PlayerSave.State(move.x(), move.y(), move.z(), move.yaw(), move.pitch(),
                     old != null && old.flying(), old != null && old.noclip());
             session.moved = true;
-            if (!session.announced) {
+            if (!session.announced && !session.dead) {
                 session.announced = true;
                 broadcast(joined(session), session);
             }
             sendEditsAround(session, move.x(), move.z());
         } else if (message instanceof Message.PlayerSnapshot snapshot) {
             session.state = snapshot.state();
-            if (!session.inventory.fromBytes(snapshot.inventory())) {
+            if (!session.dead && !session.inventory.fromBytes(snapshot.inventory())) {
                 System.err.println("[serveur] Inventaire de " + session.name + " illisible");
             }
         } else if (message instanceof Message.SetBlock set) {
@@ -237,6 +242,14 @@ public final class Server {
                 if (block == Block.AIR && old != Block.AIR && old != Block.WATER) {
                     items.spawnFromBlock(old, set.x(), set.y(), set.z());
                 }
+            }
+        } else if (message instanceof Message.AttackMob attack) {
+            mobs.attack(session, attack.id(), ticks);
+        } else if (message instanceof Message.Respawn) {
+            if (session.dead) {
+                session.dead = false;
+                session.health = Player.MAX_HEALTH;
+                session.connection.send(new Message.PlayerHealth(session.health, 0, 0, 0));
             }
         } else if (message instanceof Message.TossItem toss) {
             if ((toss.block() & 0xFF) < Block.count() && toss.block() != Block.AIR.id()) {
@@ -283,6 +296,7 @@ public final class Server {
         session.state = saved;
         session.welcomed = true;
         session.connection.send(new Message.Welcome(session.id, seed, time, saved, session.inventory.toBytes()));
+        session.connection.send(new Message.PlayerHealth(session.health, 0, 0, 0));
         items.sendAllTo(session);
         mobs.sendAllTo(session);
         for (Session other : sessions) {
@@ -292,6 +306,39 @@ public final class Server {
         }
         System.out.println("[serveur] " + session.name + " a rejoint la partie");
         chat("", session.name + " a rejoint la partie");
+    }
+
+    /** Un joueur se prend un coup. */
+    private void hurtPlayer(Session victim, int amount, double knockX, double knockY, double knockZ, String cause) {
+        if (victim.dead || ticks - victim.lastHurtTick < INVULNERABLE_TICKS) {
+            return;
+        }
+        victim.lastHurtTick = ticks;
+        victim.health = Math.max(0, victim.health - amount);
+        victim.connection.send(new Message.PlayerHealth(victim.health, (float) knockX, (float) knockY, (float) knockZ));
+        if (victim.health == 0) {
+            // Le joueur garde ses items quand il meurt
+            victim.dead = true;
+            if (victim.announced) {
+                victim.announced = false;
+                broadcast(new Message.PlayerLeft(victim.id), victim);
+            }
+            chat("", victim.name + " a été tué par " + cause);
+        }
+    }
+
+    /** Les joueurs récupèrent de la vie s'ils ne prennent pas de coup */
+    private void regenerate() {
+        if (ticks % REGEN_INTERVAL_TICKS != 0) {
+            return;
+        }
+        for (Session session : sessions) {
+            if (session.welcomed && !session.dead && session.health < Player.MAX_HEALTH
+                    && ticks - session.lastHurtTick > REGEN_DELAY_TICKS) {
+                session.health++;
+                session.connection.send(new Message.PlayerHealth(session.health, 0, 0, 0));
+            }
+        }
     }
 
     /** Une ligne de chat pour tous les joueurs, recopiée dans le terminal. */

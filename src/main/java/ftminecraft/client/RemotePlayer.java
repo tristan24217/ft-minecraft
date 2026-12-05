@@ -6,6 +6,7 @@ public final class RemotePlayer {
 
     private static final double SMOOTHING = 15; // Rattrapage du serveur de la position
     private static final double TELEPORT_DISTANCE = 8;
+    private static final double HURT_TIME = 0.4;
     private static final double STRIDE = 0.9;
 
     public final int id;
@@ -13,6 +14,7 @@ public final class RemotePlayer {
     public final Vector3d position = new Vector3d();
     public float yaw;
     public float pitch;
+    public double hurtTime;
     
     private final Vector3d target = new Vector3d();
      private float targetYaw;
@@ -35,7 +37,17 @@ public final class RemotePlayer {
         targetPitch = newPitch;
     }
 
+    /** Si le joueur est frappé, il rougit pendant quelques secondes. */
+    public void hurt() {
+        hurtTime = HURT_TIME;
+    }
+
+    public float hurtTint() {
+        return (float) Math.max(0, hurtTime / HURT_TIME);
+    }
+
     public void update(double dt) {
+        hurtTime = Math.max(0, hurtTime - dt);
         double distance = position.distance(target);
         if (distance > TELEPORT_DISTANCE) {
             position.set(target);

@@ -9,6 +9,7 @@ import ftminecraft.client.render.ItemRenderer;
 import ftminecraft.client.render.TextRenderer;
 import ftminecraft.client.render.WorldRenderer;
 import ftminecraft.entity.Inventory;
+import ftminecraft.entity.Player;
 import ftminecraft.world.Block;
 
 public final class Hud {
@@ -23,6 +24,22 @@ public final class Hud {
     private static final int SLOT_COLOR = 0xB0141414;
     private static final int SELECTED_COLOR = 0xFFF0F0F0;
     private static final int TEXT_COLOR = 0xFFFFFFFF;
+    /** Symboles ascii du coeur. */
+    private static final String[] HEART = {
+        ".KKK.KKK.",
+        "KRRRKRRRK",
+        "KRWRRRRRK",
+        "KRRRRRRDK",
+        ".KRRRRDK.",
+        "..KRRDK..",
+        "...KDK...",
+        "....K....",
+    };
+    private static final int HEART_SPACING = 8;
+    private static final int HEART_HALF = 4;
+    private static final int OUTLINE = 0xFF000000;
+    private static final int[] FULL = {0xFFE02020, 0xFFFF9C9C, 0xFFA01010};
+    private static final int[] EMPTY = {0xFF2C0C0C, 0xFF2C0C0C, 0xFF2C0C0C};
 
     private final TextRenderer text;
     private final ItemRenderer items;
@@ -38,7 +55,10 @@ public final class Hud {
         this.world = world;
     }
 
-    public void draw(Inventory inventory, int width, int height, double now) {
+    /**
+     * Dessine les coeurs et la barre rapide.
+     */
+    public void draw(Inventory inventory, int health, int width, int height, double now) {
         int s = TextRenderer.autoScale(width, height);
         int barWidth = (Inventory.HOTBAR_SIZE * SLOT + 2) * s;
         int barHeight = (SLOT + 2) * s;
@@ -62,6 +82,7 @@ public final class Hud {
         }
         int selectedX = slotX(barX, slot, s) - s;
         frame(selectedX, barY - s, (SLOT + 2) * s + s, (SLOT + 4) * s, 2 * s, SELECTED_COLOR);
+        drawHearts(health, barX, barY - 10 * s, s);
         text.end();
 
         // Dessin des icones des items
@@ -92,9 +113,47 @@ public final class Hud {
             String name = held.displayName();
             name = name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
             int color = ((int) (alpha * 255) << 24) | (TEXT_COLOR & 0xFFFFFF);
-            text.text(name, (width - text.width(name)) / 2f, barY - 14 * s, color, true);
+            text.text(name, (width - text.width(name)) / 2f, barY - 22 * s, color, true);
         }
         text.end();
+    }
+
+    /** Dessin des dix coeurs (pleins, à moitié ou vides). */
+    private void drawHearts(int health, int left, int top, int s) {
+        int hearts = Player.MAX_HEALTH / 2;
+        for (int i = 0; i < hearts; i++) {
+            int fill = Math.max(0, Math.min(2, health - 2 * i)); // 2 plein, 1 moitié, 0 vide
+            heart(left + i * HEART_SPACING * s, top, s, fill >= 1 ? FULL : EMPTY, fill == 2 ? FULL : EMPTY);
+        }
+    }
+
+    /** Dessine un coeur à l'aide du morif. */
+    private void heart(int x, int y, int s, int[] leftColors, int[] rightColors) {
+        for (int row = 0; row < HEART.length; row++) {
+            String line = HEART[row];
+            int start = 0;
+            int startColor = 0;
+            for (int col = 0; col <= line.length(); col++) {
+                int color = col < line.length() ? pixelColor(line.charAt(col), col <= HEART_HALF ? leftColors : rightColors) : 0;
+                if (col > 0 && color != startColor) {
+                    if (startColor != 0) {
+                        text.rect(x + start * s, y + row * s, (col - start) * s, s, startColor);
+                    }
+                    start = col;
+                }
+                startColor = col == 0 || color != startColor ? color : startColor;
+            }
+        }
+    }
+
+    private static int pixelColor(char pixel, int[] colors) {
+        return switch (pixel) {
+            case 'K' -> OUTLINE;
+            case 'R' -> colors[0];
+            case 'W' -> colors[1];
+            case 'D' -> colors[2];
+            default -> 0;
+        };
     }
 
     private static int slotX(int barX, int i, int s) {

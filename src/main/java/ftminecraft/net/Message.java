@@ -24,6 +24,12 @@ public sealed interface Message {
     /** Le joueur maintient la touche qui accélère le temps. */
     record TimeSpeed(boolean fast) implements Message {}
 
+    /** Le joueur frappe ce monstre. */
+    record AttackMob(int id) implements Message {}
+
+    /** Le joueur mort réapparait. */
+    record Respawn() implements Message {}
+
     /** Le joueur jette un exemplaire un bloc dans une direction. */
     record TossItem(byte block, double x, double y, double z, float dx, float dy, float dz) implements Message {}
 
@@ -76,6 +82,12 @@ public sealed interface Message {
 
     /** Un monstre a disparu. */
     record MobRemoved(int id) implements Message {}
+
+    /** Renvoie les points de vie du joueur */
+    record PlayerHealth(int health, float knockX, float knockY, float knockZ) implements Message {}
+
+    /** Un monstre vient d'être frappé. */
+    record MobHurt(int id) implements Message {}
 
     /** Une ligne de chat : from est le pseudo de celui qui parle, ou vide pour une annonce du serveur. */
     record Chat(String from, String text) implements Message {}

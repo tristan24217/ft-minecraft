@@ -15,14 +15,14 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 6;
+    public static final int PROTOCOL_VERSION = 7;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
-    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8;
+    private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8, ATTACK_MOB = 9, RESPAWN = 10;
     private static final int WELCOME = 20, CHUNK_EDITS = 21, BLOCK_CHANGED = 22, TIME_SYNC = 23, DISCONNECT = 24;
     private static final int PLAYER_JOINED = 25, PLAYER_UPDATE = 26, PLAYER_LEFT = 27;
     private static final int ITEM_SPAWNED = 28, ITEM_MOVED = 29, ITEM_REMOVED = 30, ITEM_COLLECTED = 31, CHAT = 32;
-    private static final int MOB_SPAWNED = 33, MOB_MOVED = 34, MOB_REMOVED = 35;
+    private static final int MOB_SPAWNED = 33, MOB_MOVED = 34, MOB_REMOVED = 35, PLAYER_HEALTH = 36, MOB_HURT = 37;
 
     private MessageCodec() {}
 
@@ -83,7 +83,12 @@ public final class MessageCodec {
             } else if (message instanceof Message.MobRemoved m) {
                 out.writeByte(MOB_REMOVED);
                 out.writeInt(m.id());
-            } else if (message instanceof Message.Chat m) {
+            } else if (message instanceof Message.AttackMob m) {
+                out.writeByte(ATTACK_MOB);
+                out.writeInt(m.id());
+            } else if (message instanceof Message.Respawn) {
+                out.writeByte(RESPAWN);
+            } else if (message instanceof Message.ChatSend m) {
                 out.writeByte(CHAT_SEND);
                 out.writeUTF(m.text());
             } else if (message instanceof Message.Bye) {
@@ -161,6 +166,15 @@ public final class MessageCodec {
                 out.writeInt(m.id());
                 out.writeInt(m.playerId());
                 out.writeByte(m.block());
+            } else if (message instanceof Message.PlayerHealth m) {
+                out.writeByte(PLAYER_HEALTH);
+                out.writeInt(m.health());
+                out.writeFloat(m.knockX());
+                out.writeFloat(m.knockY());
+                out.writeFloat(m.knockZ());
+            } else if (message instanceof Message.MobHurt m) {
+                out.writeByte(MOB_HURT);
+                out.writeInt(m.id());
             } else if (message instanceof Message.Chat m) {
                 out.writeByte(CHAT);
                 out.writeUTF(m.from());
@@ -197,6 +211,8 @@ public final class MessageCodec {
             case TIME_SPEED -> message = new Message.TimeSpeed(in.readBoolean());
             case TOSS_ITEM -> message = new Message.TossItem(in.readByte(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat(), in.readFloat());
+            case ATTACK_MOB -> message = new Message.AttackMob(in.readInt());
+            case RESPAWN -> message = new Message.Respawn();
             case CHAT_SEND -> message = new Message.ChatSend(in.readUTF());
             case BYE -> message = new Message.Bye();
             case WELCOME -> {
@@ -241,6 +257,9 @@ public final class MessageCodec {
             case MOB_MOVED -> message = new Message.MobMoved(in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat());
             case MOB_REMOVED -> message = new Message.MobRemoved(in.readInt());
+            case PLAYER_HEALTH -> message = new Message.PlayerHealth(in.readInt(), in.readFloat(), in.readFloat(),
+                    in.readFloat());
+            case MOB_HURT -> message = new Message.MobHurt(in.readInt());
             default -> throw new IOException("type de message inconnu : " + type);
         }
         if (in.available() > 0) {
