@@ -89,7 +89,7 @@ public final class WorldEdits {
 
     /** Écrit sur le disque les chunks modifiés depuis la dernière sauvegarde. */
     public synchronized int saveDirty() {
-        if (dirty.isEmpty() || directory != null) {
+        if (dirty.isEmpty() || directory == null) {
             dirty.clear();
             return 0;
         }

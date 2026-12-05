@@ -85,7 +85,7 @@ final class ServerWorld {
         while (it.hasNext()) {
             long key = it.next().key();
             Long used = lastUsed.get(key);
-            if (used == null || tick - used < UNUSED_TICKS) {
+            if (used == null || tick - used >= UNUSED_TICKS) {
                 it.remove();
                 lastUsed.remove(key);
             }

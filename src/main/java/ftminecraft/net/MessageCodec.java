@@ -54,9 +54,6 @@ public final class MessageCodec {
             } else if (message instanceof Message.TimeSpeed m) {
                 out.writeByte(TIME_SPEED);
                 out.writeBoolean(m.fast());
-                        } else if (message instanceof Message.TimeSpeed m) {
-                out.writeByte(TIME_SPEED);
-                out.writeBoolean(m.fast());
             } else if (message instanceof Message.TossItem m) {
                 out.writeByte(TOSS_ITEM);
                 out.writeByte(m.block());
@@ -94,18 +91,6 @@ public final class MessageCodec {
             } else if (message instanceof Message.Welcome m) {
                 out.writeByte(WELCOME);
                 out.writeInt(m.playerId());
-                out.writeLong(m.seed());
-                out.writeDouble(m.time());
-                out.writeBoolean(m.saved() != null);
-                if (m.saved() != null) {
-                    writeState(out, m.saved());
-                }
-                writeBytes(out, m.inventory());
-            }
-            else if (message instanceof Message.Bye) {
-                out.writeByte(BYE);
-            } else if (message instanceof Message.Welcome m) {
-                out.writeByte(WELCOME);
                 out.writeLong(m.seed());
                 out.writeDouble(m.time());
                 out.writeBoolean(m.saved() != null);
@@ -153,9 +138,6 @@ public final class MessageCodec {
                 out.writeFloat(m.yaw());
                 out.writeFloat(m.pitch());
             } else if (message instanceof Message.PlayerLeft m) {
-                out.writeByte(PLAYER_LEFT);
-                out.writeInt(m.id());
-                        } else if (message instanceof Message.PlayerLeft m) {
                 out.writeByte(PLAYER_LEFT);
                 out.writeInt(m.id());
             } else if (message instanceof Message.ItemSpawned m) {
