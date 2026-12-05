@@ -158,6 +158,19 @@ public final class ItemRenderer {
         glBindVertexArray(0);
     }
 
+    /**
+     * Rendu du bloc tenu à la première personne.
+     */
+    public void renderHeld(Matrix4f transform, Block block, float brightness) {
+        shader.bind();
+        shader.setMat4("uTransform", transform);
+        shader.setFloat("uBrightness", brightness);
+        glBindVertexArray(vao);
+        int id = block.ordinal();
+        glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
+        glBindVertexArray(0);
+    }
+
     public void delete() {
         glDeleteVertexArrays(vao);
         glDeleteBuffers(vbo);

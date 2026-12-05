@@ -106,6 +106,26 @@ public final class PlayerRenderer {
         glBindVertexArray(0);
     }
 
+    /** Dessin du bras de notre joueur à la première personne */
+    public void renderArm(Matrix4f projection, Matrix4f model, Vector3fc lightDirection, Vector3fc lightColor,
+                          Vector3fc ambient) {
+        shader.bind();
+        shader.setMat4("uViewProjection", projection);
+        shader.setVec3("uLightDirection", lightDirection);
+        shader.setVec3("uLightColor", lightColor);
+        shader.setVec3("uAmbient", ambient);
+        shader.setFloat("uFogStart", 1000);
+        shader.setFloat("uFogEnd", 1001);
+        shader.setFloat("uHurt", 0);
+        shader.setFloat("uBurn", 0);
+        shader.setFloat("uEmissive", 0);
+        shader.setMat4("uModel", model);
+        shader.setVec3("uColor", SKIN);
+        glBindVertexArray(vao);
+        glDrawArrays(GL_TRIANGLES, 0, 36);
+        glBindVertexArray(0);
+    }
+
     /** Dessin d'un personnage du jeu (joueur et zombie). */
     private void character(Camera camera, RemotePlayer who, Vector3f skin, Vector3f eyes, Vector3f shirt,
                            Vector3f trousers, Vector3f shoes, boolean armsForward) {

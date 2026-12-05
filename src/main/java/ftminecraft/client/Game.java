@@ -28,6 +28,8 @@ import ftminecraft.world.World;
 import ftminecraft.world.WorldEdits;
 import ftminecraft.world.gen.Biome;
 import ftminecraft.world.gen.TerrainGenerator;
+
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -51,37 +53,37 @@ import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 
-/** Boucle principale du client : entrées, mise à jour, rendu. */
+/** Boucle principale du client. */
 public final class Game {
 
     private static final String TITLE = "ft_minecraft";
 
-    private static final float MOUSE_SENSITIVITY = 0.0022f;                  // radians par pixel
-    private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100); // radians par seconde
+    private static final float MOUSE_SENSITIVITY = 0.0022f;
+    private static final float KEY_LOOK_SPEED = (float) Math.toRadians(100);
 
-    // Le champ de vision s'élargit pendant le sprint : c'est ce qui donne la sensation de vitesse.
+    // Le champ de vision s'élargit pendant le sprint.
     private static final float BASE_FOV = 70f;
     private static final float SPRINT_FOV = 80f;
 
-    private static final double REACH = 5.0;            // portée du bras, en blocs
+    private static final double REACH = 5.0; // portée du bras
     private static final double ACTION_INTERVAL = 0.22;
-    private static final double ATTACK_INTERVAL = 0.5;  // un coup par demi-seconde, comme l'invulnérabilité des monstres
-    private static final double ZOMBIE_HEIGHT = 1.8;    // boîte visée par le clic : celle du joueur
-    private static final double HURT_FLASH_TIME = 0.4; // délai entre deux actions, bouton maintenu
-    private static final double SNAPSHOT_INTERVAL = 10.0; // état complet du joueur envoyé au serveur, en secondes
-    private static final double MOVE_INTERVAL = 1.0 / Server.TICKS_PER_SECOND; // position envoyée au serveur
-    // Le serveur envoie l'heure chaque seconde : 30 s sans rien, c'est qu'il n'est plus là.
+    private static final double ATTACK_INTERVAL = 0.5;
+    private static final double ZOMBIE_HEIGHT = 1.8;
+    private static final double HURT_FLASH_TIME = 0.4;
+    private static final double SNAPSHOT_INTERVAL = 10.0;
+    private static final double MOVE_INTERVAL = 1.0 / Server.TICKS_PER_SECOND;
+    // Au bout de 30 secondes sans réponse, le client est retiré.
     private static final double SERVER_TIMEOUT_SECONDS = 30;
 
     /** Distance de rendu en blocs. */
     private static final int RENDER_DISTANCE = 260;
 
-    // Sous l'eau : brouillard bleu et court, on ne voit qu'à quelques blocs.
+    // Brouillard dans l'eau.
     private static final Vector3f WATER_FOG_COLOR = new Vector3f(0.09f, 0.24f, 0.50f);
     private static final float WATER_FOG_START = 0f;
     private static final float WATER_FOG_END = 28f;
 
-    /** Options de lancement, voir Main pour la ligne de commande. */
+    /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
                           double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven,
                           double startHour, String name, int hostPort, String connectHost, int connectPort) {}
@@ -104,24 +106,23 @@ public final class Game {
     private ItemRenderer itemRenderer;
     private ChunkStreamer streamer;
     private TerrainGenerator generator;
-    private WorldEdits edits;       // copie locale des modifications du monde, reçues du serveur
-    private Server localServer;     // serveur intégré, sauf quand on rejoint la partie d'un autre
-    private Connection connection;  // liaison avec le serveur
+    private WorldEdits edits;
+    private Server localServer;
+    private Connection connection;
     private double snapshotTimer;
     private double moveTimer;
     private boolean fastTimeRequested;
-    private double timeSpeed = 1;   // vitesse de l'heure, donnée par le serveur
+    private double timeSpeed = 1;
     private final World world = new World();
     private final Camera camera = new Camera();
     private final Player player = new Player();
     private final Player.Controls controls = new Player.Controls();
     private final Inventory inventory = new Inventory();
     private final ClientItems items = new ClientItems(); // objets au sol, gérés par le serveur
-    private int myId;                // notre numéro de joueur, donné par le serveur
-    private boolean inventoryChanged; // à renvoyer au serveur au prochain envoi de position
+    private int myId;
+    private boolean inventoryChanged;
     private final Map<Integer, RemotePlayer> remotePlayers = new LinkedHashMap<>();
-    // Les monstres bougent comme les autres joueurs (positions du serveur, lissées) : même classe.
-    private final Map<Integer, RemotePlayer> mobs = new LinkedHashMap<>(); // les autres joueurs, par numéro
+    private final Map<Integer, RemotePlayer> mobs = new LinkedHashMap<>();
     private PlayerRenderer playerRenderer;
     private final Vector4f projected = new Vector4f();
 
@@ -131,7 +132,7 @@ public final class Game {
     private boolean hasTarget;
     private double breakTimer;
     private double placeTimer;
-    private boolean ignoreClick; // le clic qui capture la souris ne doit pas casser de bloc
+    private boolean ignoreClick;
     private int nextBiome;
 
     private float fov = BASE_FOV;
@@ -142,11 +143,14 @@ public final class Game {
     private boolean debugVisible;
     private Hud hud;
     private boolean hudVisible = true;
-    private String disconnectReason; // non null : plus de serveur, on l'affiche par-dessus le monde figé
+    private String disconnectReason;
     private final Chat chat = new Chat();
-    private int health = Player.MAX_HEALTH; // donné par le serveur
+    private final FirstPersonHand hand = new FirstPersonHand();
+    private final Matrix4f viewRotation = new Matrix4f();
+    private final Vector3f lightInView = new Vector3f();
+    private int health = Player.MAX_HEALTH;
     private boolean dead;
-    private double hurtFlash;               // > 0 : on vient d'être frappé, l'écran rougit
+    private double hurtFlash;
     private String gpuName = "?";
     private String gpuVendor = "?";
     private String glVersion = "?";
@@ -166,7 +170,6 @@ public final class Game {
 
         while (!window.shouldClose()) {
             double now = glfwGetTime();
-            // dt borné : un gros à-coup (fenêtre déplacée, pause) ne doit pas téléporter la caméra.
             float dt = (float) Math.min(now - last, 0.1);
             statTimer += now - last;
             last = now;
@@ -255,7 +258,7 @@ public final class Game {
             if (!Double.isNaN(options.startY())) {
                 player.position.y = options.startY();
             }
-            if (options.autoFlySpeed() > 0) { // le vol automatique traverse tout, pour ne mesurer que le chargement
+            if (options.autoFlySpeed() > 0) {
                 player.setFlying(true);
                 player.setNoclip(true);
                 player.position.y += 13;
@@ -263,7 +266,7 @@ public final class Game {
             camera.rotate((float) Math.toRadians(options.startYaw()), (float) Math.toRadians(options.startPitch()));
         }
         followPlayer();
-        sendMove(); // le serveur sait où on est, et envoie les modifications autour
+        sendMove();
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
                 + " | clic gauche casser | clic droit poser | 1 à 9 ou molette = choisir le bloc en main"
@@ -276,9 +279,7 @@ public final class Game {
     }
 
     /**
-     * Rejoint la partie d'un autre (--connect), ou lance son propre serveur dans le même programme et
-     * lui parle exactement comme à un serveur distant. Avec --host, ce serveur accepte aussi d'autres
-     * joueurs par le réseau.
+     * Rejoint la partie d'un autre ou lance son propre serveur dans le même programme
      */
     private void connectToServer() {
         if (options.connectHost() != null) {
@@ -307,7 +308,7 @@ public final class Game {
         localServer.accept(link[1]);
     }
 
-    /** Attend la réponse du serveur à Hello (quelques millisecondes en local). */
+    /** Attend la réponse du serveur à Hello. */
     private Message.Welcome waitForWelcome() {
         long deadline = System.nanoTime() + 10_000_000_000L;
         while (System.nanoTime() < deadline) {
@@ -339,7 +340,7 @@ public final class Game {
         while ((message = connection.poll()) != null) {
             if (message instanceof Message.BlockChanged changed) {
                 Block block = Block.byId(changed.block());
-                edits.record(changed.x(), changed.y(), changed.z(), block); // pour quand le chunk sera rechargé
+                edits.record(changed.x(), changed.y(), changed.z(), block);
                 if (world.setBlock(changed.x(), changed.y(), changed.z(), block)) {
                     streamer.blockChanged(changed.x(), changed.z());
                 }
@@ -422,21 +423,17 @@ public final class Game {
         }
     }
 
-    /** Plus de serveur : on garde le monde à l'écran, figé, avec la raison par-dessus. */
     private void lostConnection(String reason) {
         if (disconnectReason != null) {
             return;
         }
         disconnectReason = reason;
         System.out.println("[ft_minecraft] Déconnecté : " + reason);
-        chat.close(input); // sinon le clavier reste en mode texte et Échap ne répond plus
+        chat.close(input);
         input.setCaptured(false);
     }
 
-    /**
-     * Modifications d'un chunk reçues du serveur. Gardées pour le jour où le chunk sera généré ; s'il est
-     * déjà là (il a pu être généré avant leur arrivée), on les applique tout de suite.
-     */
+    /** Modifications d'un chunk reçues du serveur. */
     private void applyChunkEdits(Message.ChunkEdits message) {
         edits.putChunk(message.cx(), message.cz(), message.indices(), message.blocks());
         Chunk chunk = world.chunk(message.cx(), message.cz());
@@ -448,10 +445,7 @@ public final class Game {
         }
     }
 
-    /**
-     * Le serveur nous a donné un objet. Il a cru qu'on avait de la place, mais sa copie de l'inventaire
-     * peut avoir un peu de retard : si on est plein, on le laisse retomber à nos pieds.
-     */
+    /** Le serveur valide la prise d'un objet. */
     private void pickUp(Block block) {
         if (inventory.add(block)) {
             inventoryChanged = true;
@@ -482,9 +476,8 @@ public final class Game {
         System.out.println("[ft_minecraft] GLSL     : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
         System.out.println("[ft_minecraft] Fabricant: " + glGetString(GL_VENDOR));
         System.out.println("[ft_minecraft] GPU      : " + renderer);
-        // « NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2 » : on garde le nom, sans les détails techniques.
         gpuName = renderer == null ? "?" : renderer.split("/")[0];
-        gpuVendor = String.valueOf(glGetString(GL_VENDOR)).split(" ")[0]; // « NVIDIA Corporation » -> « NVIDIA »
+        gpuVendor = String.valueOf(glGetString(GL_VENDOR)).split(" ")[0];
         glVersion = "OpenGL " + glGetString(GL_VERSION);
         System.out.println("[ft_minecraft] Fenêtre  : " + window.width() + "x" + window.height());
 
@@ -495,10 +488,7 @@ public final class Game {
         }
     }
 
-    /**
-     * Pose le joueur sur le sol (ou à la surface de l'eau) en (x, z). S'il tombe dans un arbre, la
-     * physique le fera remonter d'elle-même.
-     */
+    /** Pose le joueur sur le sol en (x, z). */
     private void placePlayerOnGround(double x, double z) {
         int ground = generator.height((int) Math.floor(x), (int) Math.floor(z));
         player.teleport(x, Math.max(ground, TerrainGenerator.SEA_LEVEL) + 1.0, z);
@@ -567,28 +557,27 @@ public final class Game {
         }
         if (input.wasPressed(GLFW_KEY_V)) {
             window.toggleVsync();
-            // Rien ne change à l'image : seul le nombre de FPS (barre de titre, ou F3) évolue.
             System.out.println("[ft_minecraft] vsync " + (window.vsync() ? "activée" : "désactivée"));
         }
         if (input.wasPressed(GLFW_KEY_F3)) {
-            debugVisible = !debugVisible;  // le détail à l'écran...
-            System.out.println(statsLine()); // ...et une ligne à copier dans le terminal
+            debugVisible = !debugVisible;
+            System.out.println(statsLine());
         }
         if (input.wasPressed(GLFW_KEY_F11)) {
             window.toggleFullscreen();
         }
         if (input.wasPressed(GLFW_KEY_F1)) {
-            hudVisible = !hudVisible; // pour les captures d'écran sans interface
+            hudVisible = !hudVisible;
         }
         if (input.wasPressed(GLFW_KEY_F2)) {
             screenshotRequested = true;
         }
-        if (input.wasPressed(GLFW_KEY_G)) { // touche de test : chaque appui emmène au biome suivant
+        if (input.wasPressed(GLFW_KEY_G)) {
             Biome[] biomes = Biome.values();
             teleportToBiome(biomes[nextBiome]);
             nextBiome = (nextBiome + 1) % biomes.length;
         }
-        // Bloc en main : rangée de chiffres du clavier (sans Maj, même en AZERTY) ou molette.
+        // Changement du bloc en main : rangée de chiffres du clavier ou molette.
         for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
             if (input.wasPressed(GLFW_KEY_1 + i)) {
                 inventory.select(i);
@@ -598,7 +587,6 @@ public final class Game {
             inventory.select(inventory.selectedSlot() - input.scrollSteps());
         }
 
-        // Regard : souris (si capturée) + flèches du clavier en secours.
         float yaw = input.mouseDeltaX() * MOUSE_SENSITIVITY;
         float pitch = -input.mouseDeltaY() * MOUSE_SENSITIVITY;
         if (input.isDown(GLFW_KEY_RIGHT)) yaw += KEY_LOOK_SPEED * dt;
@@ -632,7 +620,7 @@ public final class Game {
                     + (player.isNoclip() ? "activée" : "désactivée"));
         }
 
-        // Déplacement : codes physiques, donc ZQSD sur AZERTY et WASD sur QWERTY.
+        // Déplacement : ZQSD sur AZERTY et WASD sur QWERTY.
         controls.forward = (input.isDown(GLFW_KEY_W) ? 1 : 0) - (input.isDown(GLFW_KEY_S) ? 1 : 0);
         controls.right = (input.isDown(GLFW_KEY_D) ? 1 : 0) - (input.isDown(GLFW_KEY_A) ? 1 : 0);
         controls.yaw = camera.yaw();
@@ -641,18 +629,18 @@ public final class Game {
         controls.sprint = input.isDown(GLFW_KEY_LEFT_CONTROL);
         controls.boost = input.isDown(GLFW_KEY_B);
         player.update(world, controls, dt);
+        hand.update(dt, Math.hypot(player.velocity.x, player.velocity.z), player.isOnGround());
 
         boolean sprinting = controls.sprint && (controls.forward != 0 || controls.right != 0);
         float targetFov = sprinting ? SPRINT_FOV : BASE_FOV;
-        fov += (targetFov - fov) * Math.min(1f, dt * 10f); // transition douce, environ 0,2 s
+        fov += (targetFov - fov) * Math.min(1f, dt * 10f);
         camera.setFov(fov);
 
-        // Vol automatique (option --fly) : avance vers +X quelle que soit la direction du regard.
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
         interact(dt);
 
-        // Touche physique à gauche de Z : A sur un clavier AZERTY, Q sur un QWERTY.
+        // Jet du bloc tenu.
         if (input.wasPressed(GLFW_KEY_Q)) {
             tossHeldBlock();
         }
@@ -681,7 +669,6 @@ public final class Game {
             moveTimer = 0;
             sendMove();
             if (inventoryChanged) {
-                // Le serveur doit savoir vite si on a encore de la place, pour les objets à ramasser.
                 inventoryChanged = false;
                 sendSnapshot();
             }
@@ -689,7 +676,7 @@ public final class Game {
         snapshotTimer += dt;
         if (snapshotTimer >= SNAPSHOT_INTERVAL) {
             snapshotTimer = 0;
-            sendSnapshot(); // le serveur le sauvegarde avec le reste
+            sendSnapshot();
         }
     }
 
@@ -712,7 +699,7 @@ public final class Game {
         }
         edits.record(x, y, z, block);
         streamer.blockChanged(x, z);
-        connection.send(new Message.SetBlock(x, y, z, block.id())); // le serveur le garde et prévient les autres
+        connection.send(new Message.SetBlock(x, y, z, block.id()));
         return true;
     }
 
@@ -734,7 +721,6 @@ public final class Game {
         if (!input.isCaptured()) {
             return;
         }
-        // Bouton relâché : la prochaine pression agit tout de suite. Maintenu : une action tous les ACTION_INTERVAL.
         if (!input.isLeftDown()) {
             ignoreClick = false;
             breakTimer = 0;
@@ -748,8 +734,8 @@ public final class Game {
         boolean acted = false;
         RemotePlayer aimedMob = input.isLeftDown() && !ignoreClick && breakTimer <= 0 ? aimedMob() : null;
         if (aimedMob != null) {
-            connection.send(new Message.AttackMob(aimedMob.id)); // le serveur décide si le coup porte
-            connection.send(new Message.Swing());
+            connection.send(new Message.AttackMob(aimedMob.id)); // le serveur décide si le coup part
+            swingArm();
             breakTimer = ATTACK_INTERVAL;
         } else if (hasTarget && input.isLeftDown() && !ignoreClick && breakTimer <= 0) {
             breakBlock(target.x, target.y, target.z);
@@ -759,11 +745,20 @@ public final class Game {
             placeBlock();
             placeTimer = ACTION_INTERVAL;
             acted = true;
+        } else if (input.isLeftDown() && !ignoreClick && breakTimer <= 0) {
+            swingArm(); // coup dans le vide
+            breakTimer = ATTACK_INTERVAL;
         }
         if (acted) {
-            connection.send(new Message.Swing()); // Tout le monde voit le bras bouger.
+            swingArm();
             aim(); // Le bloc visé n'est plus le même
         }
+    }
+
+    /** Coup de bras */
+    private void swingArm() {
+        hand.swing();
+        connection.send(new Message.Swing());
     }
 
     private void aim() {
@@ -772,7 +767,7 @@ public final class Game {
                 lookDirection.x, lookDirection.y, lookDirection.z, REACH, target);
     }
 
-    /** Le monstre au centre de l'écran, à portée et devant le bloc visé, ou null. */
+    /** Le monstre au centre de l'écran, à portée et devant le bloc visé. */
     private RemotePlayer aimedMob() {
         double ox = camera.position.x, oy = camera.position.y, oz = camera.position.z;
         double limit = REACH;
@@ -874,8 +869,6 @@ public final class Game {
     }
 
     private void render() {
-        // D'abord la carte d'ombres (elle a sa propre taille d'image), sauf quand il n'y a presque plus de
-        // lumière directe : la nuit sans lune haute, les ombres seraient invisibles.
         if (shadowsEnabled && day.lightColor().lengthSquared() > 1e-4f) {
             shadowMap.update(camera.position, day.lightDirection());
             worldRenderer.renderShadows(camera, shadowMap);
@@ -921,6 +914,7 @@ public final class Game {
             overlay.drawBlockOutline(camera, aspect, target.x, target.y, target.z);
         }
         if (hudVisible && playing) {
+            drawHand(aspect, brightness);
             drawNameTags(aspect);
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, health, window.width(), window.height(), glfwGetTime());
@@ -963,9 +957,19 @@ public final class Game {
         text.end();
     }
 
-    private static final double NAME_TAG_DISTANCE = 64; // au-delà, on ne lit plus les pseudos
+    private static final double NAME_TAG_DISTANCE = 64; // au-delà, on n'affiche plus les pseudos
 
-    /** L'écran rougit un instant quand on prend un coup. */
+    /** Dessin du bras ou du bloc tenu */
+    private void drawHand(float aspect, float brightness) {
+        glClear(GL_DEPTH_BUFFER_BIT);
+        worldRenderer.bindTextures(0);
+        viewRotation.identity().rotateX(-camera.pitch()).rotateY(camera.yaw());
+        viewRotation.transformDirection(lightInView.set(day.lightDirection()));
+        hand.render(playerRenderer, itemRenderer, inventory.held(), aspect, lightInView, day.lightColor(),
+                day.ambient(), brightness);
+    }
+
+    /** L'écran rougit quand on prend un coup. */
     private void drawHurtFlash() {
         int alpha = (int) (110 * hurtFlash / HURT_FLASH_TIME);
         text.begin(window.width(), window.height(), 1);
@@ -973,7 +977,7 @@ public final class Game {
         text.end();
     }
 
-    /** Écran de mort : le monde assombri de rouge, et de quoi réapparaître. */
+    /** Écran de mort. */
     private void drawDeathScreen() {
         int scale = TextRenderer.autoScale(window.width(), window.height());
         text.begin(window.width(), window.height(), scale);
@@ -1005,7 +1009,7 @@ public final class Game {
             // Du monde à l'écran : la même projection que pour le rendu, puis en pixels.
             camera.viewProjection(aspect).transform(projected.set((float) dx, (float) dy, (float) dz, 1f));
             if (projected.w < 0.1f) {
-                continue; // derrière la caméra
+                continue;
             }
             float screenX = (projected.x / projected.w * 0.5f + 0.5f) * window.width();
             float screenY = (0.5f - projected.y / projected.w * 0.5f) * window.height();
@@ -1018,7 +1022,6 @@ public final class Game {
         text.end();
     }
 
-    /** Les yeux sont-ils sous la surface de l'eau ? Même règle que ChunkMesher pour la surface abaissée. */
     private boolean cameraUnderwater() {
         int x = (int) Math.floor(camera.position.x);
         int y = (int) Math.floor(camera.position.y);
@@ -1031,11 +1034,11 @@ public final class Game {
         return !lowered || camera.position.y - y < 0.875;
     }
 
-    // Couleurs de l'écran de debug : texte gris clair sur fond gris à moitié transparent, sans ombre.
+    // Couleurs de l'écran de debug.
     private static final int DEBUG_TEXT = 0xFFE0E0E0;
     private static final int DEBUG_PANEL = 0x90505050;
 
-    /** Écran de debug (F3) : le jeu à gauche, la machine et le bloc visé à droite. */
+    /** Écran de debug (F3). */
     private void drawDebugOverlay() {
         int x = (int) Math.floor(player.position.x);
         int y = (int) Math.floor(player.position.y);
@@ -1064,7 +1067,7 @@ public final class Game {
                 "Objets au sol : " + items.count() + "  Monstres : " + mobs.size()
                         + "  Joueurs en ligne : " + (remotePlayers.size() + 1),
                 "",
-                heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1), // « Main 1 : sand x3 »
+                heldText().substring(0, 1).toUpperCase(Locale.ROOT) + heldText().substring(1),
         };
         Runtime runtime = Runtime.getRuntime();
         long used = (runtime.totalMemory() - runtime.freeMemory()) >> 20;
@@ -1078,7 +1081,7 @@ public final class Game {
                 gpuName,
                 glVersion,
                 "",
-                "_Bloc visé", // « _ » en tête : titre souligné, comme dans Minecraft
+                "_Bloc visé",
                 hasTarget ? Block.byId(world.blockId(target.x, target.y, target.z)).displayName() : "aucun",
                 hasTarget ? target.x + " " + target.y + " " + target.z : "",
         };
@@ -1090,12 +1093,10 @@ public final class Game {
         for (int i = 0; i < left.length; i++) {
             debugLine(left[i], margin, margin + i * lineHeight, scale);
         }
-        int shift = 0; // lignes de décalage vers le bas de la colonne de droite
+        int shift = 0;
         for (int i = 0; i < right.length; i++) {
             String line = right[i].startsWith("_") ? right[i].substring(1) : right[i];
-            int lineX = window.width() - margin - text.width(line) + scale; // la dernière colonne d'espacement ne compte pas
-            // Sur une fenêtre étroite, une ligne de droite peut rejoindre celle de gauche : on descend alors
-            // la colonne de droite jusqu'à trouver une ligne libre.
+            int lineX = window.width() - margin - text.width(line) + scale;
             while (!line.isEmpty() && i + shift < left.length
                     && margin + text.width(left[i + shift]) + 6 * scale > lineX - scale) {
                 shift++;
@@ -1109,7 +1110,7 @@ public final class Game {
         text.end();
     }
 
-    /** Une ligne de l'écran de debug sur son fond gris. Les lignes vides n'ont pas de fond. */
+    /** Une ligne de l'écran de debug sur son fond gris. */
     private void debugLine(String line, int x, int top, int scale) {
         if (line.isEmpty()) {
             return;
@@ -1118,12 +1119,10 @@ public final class Game {
         text.text(line, x, top, DEBUG_TEXT, false);
     }
 
-    /** 1234567 devient « 1 234 567 ». */
     private static String grouped(long value) {
         return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
     }
 
-    /** Point cardinal le plus proche du regard : 0° vers -Z (le nord), 90° vers +X (l'est). */
     private static String facing(float yawDegrees) {
         String[] names = {"nord (vers -Z)", "est (vers +X)", "sud (vers +Z)", "ouest (vers -X)"};
         return names[Math.round(yawDegrees / 90f) % 4];
@@ -1136,11 +1135,11 @@ public final class Game {
     }
 
     private void updateTitle() {
-        // Le détail est maintenant à l'écran (F3) : le titre ne garde que les FPS.
+        // Affichage des FPS dans le titre.
         window.setTitle(String.format(Locale.ROOT, "%s | %.0f FPS", TITLE, lastFps));
     }
 
-    /** Statistiques sur une ligne, à copier depuis le terminal (touche F3). */
+    /** Statistiques sur une ligne. */
     private String statsLine() {
         return String.format(Locale.ROOT,
                 "[ft_minecraft] %.0f FPS (%.2f ms) | vsync %s | %dx%d | chunks : %d dessinés, %d maillés,"
@@ -1170,7 +1169,7 @@ public final class Game {
                 for (int x = 0; x < w; x++) {
                     int i = (y * w + x) * 4;
                     int rgb = ((pixels.get(i) & 0xFF) << 16) | ((pixels.get(i + 1) & 0xFF) << 8) | (pixels.get(i + 2) & 0xFF);
-                    image.setRGB(x, h - 1 - y, rgb); // OpenGL a l'origine en bas à gauche
+                    image.setRGB(x, h - 1 - y, rgb);
                 }
             }
             File dir = new File("screenshots");
@@ -1189,19 +1188,19 @@ public final class Game {
         }
     }
 
-    /** Libère les ressources ; sans danger même si l'initialisation a échoué en cours de route. */
+    /** Libère les ressources. */
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown(); // d'abord les threads, ensuite les ressources GPU
             if (connection != null && edits != null && connection.isOpen()) {
-                sendSnapshot(); // dernier état du joueur, que le serveur sauvegarde en le voyant partir
+                sendSnapshot(); // Le serveur sauvegarde le joueur
                 connection.send(new Message.Bye());
                 if (localServer == null) {
-                    connection.close(); // par le réseau : attend que ces deux messages soient partis
+                    connection.close();
                 }
             }
             if (localServer != null) {
-                localServer.stop(); // attend sa dernière sauvegarde
+                localServer.stop(); 
             }
             if (playerRenderer != null) playerRenderer.delete();
             if (itemRenderer != null) itemRenderer.delete();
