@@ -30,6 +30,9 @@ public sealed interface Message {
     /** Le joueur mort réapparait. */
     record Respawn() implements Message {}
 
+    /** Le joueur donne un coup de bras. */
+    record Swing() implements Message {}
+
     /** Le joueur jette un exemplaire un bloc dans une direction. */
     record TossItem(byte block, double x, double y, double z, float dx, float dy, float dz) implements Message {}
 
@@ -86,8 +89,15 @@ public sealed interface Message {
     /** Renvoie les points de vie du joueur */
     record PlayerHealth(int health, float knockX, float knockY, float knockZ) implements Message {}
 
-    /** Un monstre vient d'être frappé. */
-    record MobHurt(int id) implements Message {}
+    /**
+     * Il arrive quelque chose à un joueur ou à un monstre.
+     */
+    record EntityEvent(int id, boolean mob, byte event) implements Message {
+        public static final byte HURT = 0;    // il vient d'être frappé
+        public static final byte SWING = 1;   // il donne un coup de bras
+        public static final byte DIED = 2;    // il meurt
+        public static final byte BURNING = 3; // il prend feu
+    }
 
     /** Une ligne de chat : from est le pseudo de celui qui parle, ou vide pour une annonce du serveur. */
     record Chat(String from, String text) implements Message {}

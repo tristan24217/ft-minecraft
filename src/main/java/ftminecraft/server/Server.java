@@ -243,6 +243,10 @@ public final class Server {
                     items.spawnFromBlock(old, set.x(), set.y(), set.z());
                 }
             }
+        } else if (message instanceof Message.Swing) {
+            if (session.announced && !session.dead) {
+                broadcast(new Message.EntityEvent(session.id, false, Message.EntityEvent.SWING), session);
+            }
         } else if (message instanceof Message.AttackMob attack) {
             mobs.attack(session, attack.id(), ticks);
         } else if (message instanceof Message.Respawn) {
@@ -316,12 +320,15 @@ public final class Server {
         victim.lastHurtTick = ticks;
         victim.health = Math.max(0, victim.health - amount);
         victim.connection.send(new Message.PlayerHealth(victim.health, (float) knockX, (float) knockY, (float) knockZ));
+        if (victim.announced) {
+            broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.HURT), victim);
+        }
         if (victim.health == 0) {
             // Le joueur garde ses items quand il meurt
             victim.dead = true;
             if (victim.announced) {
                 victim.announced = false;
-                broadcast(new Message.PlayerLeft(victim.id), victim);
+                broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.DIED), victim);
             }
             chat("", victim.name + " a été tué par " + cause);
         }

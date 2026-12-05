@@ -36,6 +36,9 @@ public final class PlayerRenderer {
     private static final Vector3f ZOMBIE_SHIRT = new Vector3f(0.15f, 0.50f, 0.55f);
     private static final Vector3f ZOMBIE_TROUSERS = new Vector3f(0.27f, 0.22f, 0.50f);
     private static final Vector3f ZOMBIE_EYES = new Vector3f(0.05f, 0.05f, 0.05f);
+    private static final int FLAMES = 8;
+    private static final Vector3f FLAME_YELLOW = new Vector3f(1.0f, 0.85f, 0.25f);
+    private static final Vector3f FLAME_ORANGE = new Vector3f(1.0f, 0.45f, 0.08f);
 
     private final ShaderProgram shader = new ShaderProgram("/shaders/player.vert", "/shaders/player.frag");
     private final int vao = glGenVertexArrays();
@@ -111,9 +114,13 @@ public final class PlayerRenderer {
                         (float) (who.position.y - camera.position.y),
                         (float) (who.position.z - camera.position.z))
                 .rotateY(-who.yaw)
+                .rotateZ(who.fallAngle())
                 .scale(PIXEL);
         float swing = who.limbSwing();
+        float strike = who.armSwing();
         shader.setFloat("uHurt", who.hurtTint());
+        shader.setFloat("uBurn", who.burning ? 0.75f + 0.25f * (float) Math.sin(System.nanoTime() / 6e7 + who.id) : 0);
+        shader.setFloat("uEmissive", 0);
 
         // Jambes qui se balancent en sens opposés.
         limb(-4, 12, -2, 4, 12, 4, swing, trousers);
@@ -123,15 +130,36 @@ public final class PlayerRenderer {
         // Corps.
         box(body, -4, 12, -2, 8, 12, 4, shirt);
         // Bras dans la position inverse des jambes, ou tendus vers l'avant qui ballottent un peu.
-        float leftArm = armsForward ? ARMS_FORWARD + swing * 0.2f : -swing;
-        float rightArm = armsForward ? ARMS_FORWARD - swing * 0.2f : swing;
+        float leftArm = armsForward ? ARMS_FORWARD + swing * 0.2f + strike * 0.6f : -swing;
+        float rightArm = armsForward ? ARMS_FORWARD - swing * 0.2f + strike * 0.6f : swing + strike * 1.6f;
         limb(-8, 24, -2, 4, 12, 4, leftArm, armsForward ? skin : shirt);
         limb(4, 24, -2, 4, 12, 4, rightArm, armsForward ? skin : shirt);
-        // Tête (pivot au cou), qui suit le regard vers le haut ou le bas, avec deux yeux sur l'avant (-Z).
+        // Tête qui suit le regard vers le haut ou le bas, avec deux yeux sur l'avant.
         part.set(body).translate(0, 24, 0).rotateX(who.pitch);
         box(part, -4, 0, -4, 8, 8, 8, skin);
         box(part, -3, 3, -4.15f, 2, 1.5f, 0.2f, eyes);
         box(part, 1, 3, -4.15f, 2, 1.5f, 0.2f, eyes);
+
+        if (who.burning) {
+            flames(who);
+        }
+    }
+
+    /** Quelques flammes qui montent le long du corps et rétrécissent, sans éclairage. */
+    private void flames(RemotePlayer who) {
+        shader.setFloat("uHurt", 0);
+        shader.setFloat("uBurn", 0);
+        shader.setFloat("uEmissive", 1);
+        double time = System.nanoTime() / 1e9;
+        for (int k = 0; k < FLAMES; k++) {
+            double phase = (time * 1.6 + k / (double) FLAMES + who.id * 0.37) % 1.0;
+            float size = (float) (3.5 * (1 - phase) + 0.8);
+            float x = (float) (Math.sin(k * 2.1 + time * 3) * 5) - size / 2;
+            float z = (float) (Math.cos(k * 1.7 + time * 2.3) * 3) - size / 2;
+            float y = (float) (2 + phase * 30);
+            box(body, x, y, z, size, size, size, phase < 0.4 ? FLAME_YELLOW : FLAME_ORANGE);
+        }
+        shader.setFloat("uEmissive", 0);
     }
 
     /** Membre qui pend sous son pivot et tourne autour de lui. */

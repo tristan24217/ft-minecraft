@@ -383,10 +383,16 @@ public final class Game {
                 }
             } else if (message instanceof Message.MobRemoved removed) {
                 mobs.remove(removed.id());
-            } else if (message instanceof Message.MobHurt hurt) {
-                RemotePlayer mob = mobs.get(hurt.id());
-                if (mob != null) {
-                    mob.hurt();
+            } else if (message instanceof Message.EntityEvent event) {
+                RemotePlayer who = event.mob() ? mobs.get(event.id()) : remotePlayers.get(event.id());
+                if (who != null) {
+                    switch (event.event()) {
+                        case Message.EntityEvent.HURT -> who.hurt();
+                        case Message.EntityEvent.SWING -> who.swingArm();
+                        case Message.EntityEvent.DIED -> who.die();
+                        case Message.EntityEvent.BURNING -> who.burning = true;
+                        default -> { }
+                    }
                 }
             } else if (message instanceof Message.PlayerHealth life) {
                 if (life.health() < health) {
@@ -662,6 +668,8 @@ public final class Game {
         for (RemotePlayer mob : mobs.values()) {
             mob.update(dt);
         }
+        remotePlayers.values().removeIf(RemotePlayer::isDeathOver);
+        mobs.values().removeIf(RemotePlayer::isDeathOver);
         items.update(dt, myId, player.position, remotePlayers);
         clouds.update(camera.position, dt);
     }
@@ -720,7 +728,7 @@ public final class Game {
                 (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
     }
 
-    /** Vise le bloc au centre de l'écran, puis casse (clic gauche) ou pose (clic droit). */
+    /** Vise le bloc au centre de l'écran, puis casse ou pose. */
     private void interact(float dt) {
         aim();
         if (!input.isCaptured()) {
@@ -741,6 +749,7 @@ public final class Game {
         RemotePlayer aimedMob = input.isLeftDown() && !ignoreClick && breakTimer <= 0 ? aimedMob() : null;
         if (aimedMob != null) {
             connection.send(new Message.AttackMob(aimedMob.id)); // le serveur décide si le coup porte
+            connection.send(new Message.Swing());
             breakTimer = ATTACK_INTERVAL;
         } else if (hasTarget && input.isLeftDown() && !ignoreClick && breakTimer <= 0) {
             breakBlock(target.x, target.y, target.z);
@@ -752,7 +761,8 @@ public final class Game {
             acted = true;
         }
         if (acted) {
-            aim(); // le monde vient de changer : le bloc visé n'est plus le même
+            connection.send(new Message.Swing()); // Tout le monde voit le bras bouger.
+            aim(); // Le bloc visé n'est plus le même
         }
     }
 
@@ -772,6 +782,9 @@ public final class Game {
         RemotePlayer best = null;
         double half = Player.WIDTH / 2;
         for (RemotePlayer mob : mobs.values()) {
+            if (mob.isDying()) {
+                continue;
+            }
             double t = rayBox(ox, oy, oz, mob.position.x - half, mob.position.y, mob.position.z - half,
                     mob.position.x + half, mob.position.y + ZOMBIE_HEIGHT, mob.position.z + half);
             if (t <= limit) {

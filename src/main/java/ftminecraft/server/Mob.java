@@ -30,6 +30,7 @@ final class Mob {
     float yaw;
     float pitch;
     final float sunriseLimit; // disparaît quand la lumière du jour dépasse cette valeur
+    boolean burning;
     int targetId = -1;
     int health = 20;
     long lastHurtTick = -1000; // invulnérabilité d'1s

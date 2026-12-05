@@ -39,6 +39,7 @@ final class MobManager {
     private static final int MOB_INVULNERABLE_TICKS = 10;
     private static final double KNOCKBACK = 7.0;
     private static final double KNOCKBACK_UP = 5.0;
+    private static final int BURN_DAMAGE = 2;
     
     /** Le serveur gère les PV des joueurs. */
     interface PlayerDamage {
@@ -82,16 +83,39 @@ final class MobManager {
         if (dx * dx + dy * dy + dz * dz > PLAYER_REACH * PLAYER_REACH) {
             return;
         }
-        mob.lastHurtTick = tick;
-        mob.health -= PLAYER_DAMAGE;
         mob.targetId = attacker.id;
         double horizontal = Math.max(1e-6, Math.hypot(dx, dz));
         mob.body.knockback(dx / horizontal * KNOCKBACK, KNOCKBACK_UP, dz / horizontal * KNOCKBACK);
-        broadcast.accept(new Message.MobHurt(mob.id));
-        if (mob.health <= 0) {
+        if (hurtMob(mob, PLAYER_DAMAGE, tick)) {
             mobs.remove(mob.id);
-            broadcast.accept(new Message.MobRemoved(mob.id));
         }
+    }
+
+    /**
+     * Le monstre perd des points de vie et rougit chez tout le monde.
+     */
+    private boolean hurtMob(Mob mob, int amount, long tick) {
+        mob.lastHurtTick = tick;
+        mob.health -= amount;
+        broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.HURT));
+        if (mob.health > 0) {
+            return false;
+        }
+        broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.DIED));
+        return true;
+    }
+
+    /** Rien au-dessus de sa tête jusqu'au ciel. */
+    private boolean underOpenSky(Mob mob) {
+        int x = (int) Math.floor(mob.body.position.x);
+        int z = (int) Math.floor(mob.body.position.z);
+        for (int y = (int) Math.floor(mob.body.eyeY()); y < Chunk.HEIGHT; y++) {
+            Block block = world.block(x, y, z);
+            if (block != Block.AIR && !block.plant) {
+                return false;
+            }
+        }
+        return true;
     }
 
     int count() {
@@ -102,6 +126,9 @@ final class MobManager {
     void sendAllTo(Session session) {
         for (Mob mob : mobs.values()) {
             session.connection.send(spawnMessage(mob));
+            if (mob.burning) {
+                session.connection.send(new Message.EntityEvent(mob.id, true, Message.EntityEvent.BURNING));
+            }
         }
     }
 
@@ -118,12 +145,22 @@ final class MobManager {
         Iterator<Mob> it = mobs.values().iterator();
         while (it.hasNext()) {
             Mob mob = it.next();
-            if (daylight > mob.sunriseLimit || nearestPlayer(mob.body.position.x, mob.body.position.z, sessions) > DESPAWN_DISTANCE) {
+            if (nearestPlayer(mob.body.position.x, mob.body.position.z, sessions) > DESPAWN_DISTANCE) {
                 it.remove();
                 broadcast.accept(new Message.MobRemoved(mob.id));
                 continue;
             }
             world.ensureAround(mob.body.position.x, mob.body.position.z);
+            if (tick % Server.TICKS_PER_SECOND == mob.id % Server.TICKS_PER_SECOND) {
+                if (!mob.burning && daylight > mob.sunriseLimit && underOpenSky(mob)) {
+                    mob.burning = true;
+                    broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.BURNING));
+                }
+                if (mob.burning && hurtMob(mob, BURN_DAMAGE, tick)) {
+                    it.remove();
+                    continue;
+                }
+            }
             Session target = chooseTarget(mob, sessions);
             if (target != null) {
                 mob.targetId = target.id;
@@ -197,6 +234,7 @@ final class MobManager {
             return;
         }
         mob.attackCooldown = ATTACK_INTERVAL;
+        broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.SWING));
         distance = Math.max(1e-6, distance);
         damage.hurt(target, ZOMBIE_DAMAGE, dx / distance * KNOCKBACK, KNOCKBACK_UP, dz / distance * KNOCKBACK,
                 "un zombie");
