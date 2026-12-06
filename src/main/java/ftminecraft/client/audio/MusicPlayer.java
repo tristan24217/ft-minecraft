@@ -109,7 +109,7 @@ public final class MusicPlayer {
         wait = between(FIRST_DELAY_MIN, FIRST_DELAY_MAX);
         if (sound.isEnabled()) {
             source = alGenSources();
-            alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE); // la musique ne vient de nulle part
+            alSourcei(source, AL_SOURCE_RELATIVE, AL_TRUE);
             alSource3f(source, AL_POSITION, 0, 0, 0);
             for (int i = 0; i < BUFFERS; i++) {
                 buffers[i] = alGenBuffers();

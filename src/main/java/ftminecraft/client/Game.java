@@ -1,5 +1,6 @@
 package ftminecraft.client;
 
+import ftminecraft.client.audio.Acoustics;
 import ftminecraft.client.audio.EntitySounds;
 import ftminecraft.client.audio.MusicPlayer;
 import ftminecraft.client.audio.PlayerSounds;
@@ -155,6 +156,7 @@ public final class Game {
     private PlayerSounds playerSounds; // Nos sons
     private EntitySounds entitySounds; // Ceux des autres
     private MusicPlayer music;
+    private final Acoustics acoustics = new Acoustics();
     private final Matrix4f viewRotation = new Matrix4f();
     private final Vector3f lightInView = new Vector3f();
     private int health = Player.MAX_HEALTH;
@@ -693,6 +695,8 @@ public final class Game {
         followPlayer();
         camera.direction(lookDirection);
         sound.setListener(camera.position, lookDirection);
+        acoustics.update(world, camera.position, dt);
+        sound.setEnvironment(cameraUnderwater(), acoustics.cave());
         interact(dt);
 
         // Jet du bloc tenu.

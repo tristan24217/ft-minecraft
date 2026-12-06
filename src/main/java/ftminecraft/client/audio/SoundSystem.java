@@ -24,6 +24,8 @@ import static org.lwjgl.openal.AL11.AL_LINEAR_DISTANCE_CLAMPED;
 import static org.lwjgl.openal.ALC10.*;
 import static org.lwjgl.stb.STBVorbis.stb_vorbis_decode_memory;
 import static org.lwjgl.system.libc.LibCStdlib.free;
+import static org.lwjgl.openal.AL11.alSource3i;
+import static org.lwjgl.openal.EXTEfx.*;
 
 /**
  * Les sons du jeu, joués par OpenAL.
@@ -34,6 +36,8 @@ public final class SoundSystem {
     private static final float REFERENCE_DISTANCE = 2; // Volume à 100% jusqu'à 2 blocs de distance
     private static final float MAX_DISTANCE = 32;
     private static final float PITCH_VARIATION = 0.1f;
+    private static final float UNDERWATER_GAIN = 0.6f; // Son moins fort sous l'eau
+    private static final float UNDERWATER_GAIN_HF = 0.02f;
 
     private long device;
     private long context;
@@ -43,6 +47,13 @@ public final class SoundSystem {
     private final Map<String, int[]> sounds = new HashMap<>();
     private final Vector3d listener = new Vector3d();
     private final Random random = new Random();
+    
+    private boolean efx;
+    private int lowPass;
+    private int reverb;
+    private int reverbSlot;
+    private boolean underwater;
+    private float cave;
 
     public SoundSystem() {
         try {
@@ -63,7 +74,9 @@ public final class SoundSystem {
                 alSourcef(voices[i], AL_ROLLOFF_FACTOR, 1);
             }
             enabled = true;
-            System.out.println("[son] Sortie audio : " + alcGetString(device, ALC_DEVICE_SPECIFIER));
+            efx = alcIsExtensionPresent(device, "ALC_EXT_EFX") && setUpEffects();
+            System.out.println("[son] Sortie audio : " + alcGetString(device, ALC_DEVICE_SPECIFIER)
+                    + (efx ? "" : " (sans effets : ni écho, ni son étouffé sous l'eau)"));
         } catch (Throwable t) {
             System.out.println("[son] OpenAL n'a pas pu démarrer (" + t.getMessage() + ") : le jeu sera silencieux");
             enabled = false;
@@ -72,6 +85,61 @@ public final class SoundSystem {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    /**
+     * Le filtre et la réverbération.
+     */
+     private boolean setUpEffects() {
+        try {
+            lowPass = alGenFilters();
+            alFilteri(lowPass, AL_FILTER_TYPE, AL_FILTER_LOWPASS);
+            alFilterf(lowPass, AL_LOWPASS_GAIN, UNDERWATER_GAIN);
+            alFilterf(lowPass, AL_LOWPASS_GAINHF, UNDERWATER_GAIN_HF);
+
+            // Les réglages pour la grotte des préréglages EFX.
+            reverb = alGenEffects();
+            alEffecti(reverb, AL_EFFECT_TYPE, AL_EFFECT_REVERB);
+            alEffectf(reverb, AL_REVERB_DENSITY, 1.0f);
+            alEffectf(reverb, AL_REVERB_DIFFUSION, 1.0f);
+            alEffectf(reverb, AL_REVERB_GAIN, 0.45f);
+            alEffectf(reverb, AL_REVERB_GAINHF, 1.0f);
+            alEffectf(reverb, AL_REVERB_DECAY_TIME, 2.91f);
+            alEffectf(reverb, AL_REVERB_DECAY_HFRATIO, 1.3f);
+            alEffectf(reverb, AL_REVERB_REFLECTIONS_GAIN, 0.5f);
+            alEffectf(reverb, AL_REVERB_REFLECTIONS_DELAY, 0.015f);
+            alEffectf(reverb, AL_REVERB_LATE_REVERB_GAIN, 0.7063f);
+            alEffectf(reverb, AL_REVERB_LATE_REVERB_DELAY, 0.022f);
+            alEffecti(reverb, AL_REVERB_DECAY_HFLIMIT, AL_FALSE);
+
+            reverbSlot = alGenAuxiliaryEffectSlots();
+            alAuxiliaryEffectSloti(reverbSlot, AL_EFFECTSLOT_EFFECT, reverb);
+            alAuxiliaryEffectSlotf(reverbSlot, AL_EFFECTSLOT_GAIN, 0);
+            for (int voice : voices) {
+                alSource3i(voice, AL_AUXILIARY_SEND_FILTER, reverbSlot, 0, AL_FILTER_NULL);
+            }
+            return alGetError() == AL_NO_ERROR;
+        } catch (Throwable t) {
+            System.out.println("[son] Effets indisponibles (" + t.getMessage() + ")");
+            return false;
+        }
+    }
+
+    public void setEnvironment(boolean underwater, float cave) {
+        if (!efx) {
+            return;
+        }
+        if (underwater != this.underwater) {
+            this.underwater = underwater;
+            for (int voice : voices) {
+                alSourcei(voice, AL_DIRECT_FILTER, underwater ? lowPass : AL_FILTER_NULL);
+            }
+        }
+        cave = Math.max(0, Math.min(1, cave));
+        if (Math.abs(cave - this.cave) > 0.005f) {
+            this.cave = cave;
+            alAuxiliaryEffectSlotf(reverbSlot, AL_EFFECTSLOT_GAIN, cave);
+        }
     }
 
     public void setVolume(float volume) {
@@ -218,6 +286,11 @@ public final class SoundSystem {
         for (int voice : voices) {
             alSourceStop(voice);
             alDeleteSources(voice);
+        }
+        if (efx) {
+            alDeleteAuxiliaryEffectSlots(reverbSlot);
+            alDeleteEffects(reverb);
+            alDeleteFilters(lowPass);
         }
         for (int[] variants : sounds.values()) {
             for (int buffer : variants) {
