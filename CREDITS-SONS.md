@@ -1,6 +1,6 @@
 # Crédits des sons
 
-Les sons de `src/main/resources/sounds/` viennent de projets libres, sans modification.
+Les sons de `src/main/resources/sounds/` et les musiques de `src/main/resources/music/` viennent de projets libres, sans modification.
 Ils restent sous leur licence d'origine (indiquée pour chacun) ; le code du jeu n'est pas concerné.
 
 ## Minetest Game (mod `default`)
@@ -38,3 +38,16 @@ Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/ENTITIES/mobs_m
 | --- | --- | --- |
 | `mobs_mc_zombie_growl.ogg` | [Under7dude](https://freesound.org/people/Under7dude/sounds/163445/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `mobs_mc_zombie_hurt.ogg`, `mobs_mc_zombie_death.ogg` | [haratman](https://freesound.org/people/haratman/sounds/393749/) | CC0 1.0 |
+
+## Musique : VoxeLibre (mod `mcl_music`)
+
+Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/PLAYER/mcl_music/sounds`
+(crédits d'origine : `CREDITS.md` de VoxeLibre, section « Music »). Fichiers dans `src/main/resources/music/`.
+
+| Fichiers | Auteur | Licence |
+| --- | --- | --- |
+| `DarkReaven-beat_at_nightfall.ogg`, `DarkReaven-calmed_cube.ogg`, `DarkReaven-cube_waltz.ogg`, `DarkReaven-deep_mining.ogg`, `DarkReaven-genna.ogg`, `DarkReaven-kuru.ogg`, `DarkReaven-magic_of_the_forest.ogg`, `DarkReaven-nostalgic_block.ogg`, `DarkReaven-slow_piano_cubico.ogg`, `DarkReaven-starry_sky_at_winter.ogg`, `DarkReaven-watchful.ogg`, `DarkReaven-what_we_will_build_next.ogg` | [Dark Reaven Music](https://soundcloud.com/dark-reaven-music) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| `Jester-Hailing_Forest.ogg` | [Jester](https://www.youtube.com/@Jester-8-bit) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| `exhale_and_tim_unwin-farmer.ogg`, `exhale_and_tim_unwin-valley_of_ghosts.ogg` | [Exhale & Tim Unwin](https://www.youtube.com/channel/UClFo_JDWoG4NGrPQY0JPD_g) | CC BY-SA 4.0 |
+| `diminixed-pianowtune02.ogg` (« Afternoon Lullaby ») | Diminixed | CC BY-SA 4.0 |
+| `Herowl-Home_in_the_Wilderness.ogg` | Herowl | CC BY-SA 4.0 |

@@ -1,6 +1,7 @@
 package ftminecraft.client;
 
 import ftminecraft.client.audio.EntitySounds;
+import ftminecraft.client.audio.MusicPlayer;
 import ftminecraft.client.audio.PlayerSounds;
 import ftminecraft.client.audio.SoundMaterial;
 import ftminecraft.client.audio.SoundSystem;
@@ -153,6 +154,7 @@ public final class Game {
     private SoundSystem sound;
     private PlayerSounds playerSounds; // Nos sons
     private EntitySounds entitySounds; // Ceux des autres
+    private MusicPlayer music;
     private final Matrix4f viewRotation = new Matrix4f();
     private final Vector3f lightInView = new Vector3f();
     private int health = Player.MAX_HEALTH;
@@ -246,6 +248,7 @@ public final class Game {
         myId = welcome.playerId();
         generator = new TerrainGenerator(welcome.seed());
         System.out.println("[ft_minecraft] Graine   : " + generator.seed());
+        music = new MusicPlayer(sound, this::musicSituation);
         clouds = new CloudRenderer(generator.seed());
         edits = new WorldEdits(null);
         streamer = new ChunkStreamer(world, generator, edits, worldRenderer, RENDER_DISTANCE);
@@ -535,7 +538,34 @@ public final class Game {
         return generator.biomeAt((int) Math.floor(camera.position.x), (int) Math.floor(camera.position.z));
     }
 
+    private MusicPlayer.Situation musicSituation() {
+        int x = (int) Math.floor(camera.position.x);
+        int z = (int) Math.floor(camera.position.z);
+        boolean underground = camera.position.y < generator.height(x, z) - 6;
+        MusicPlayer.Place place = underground ? MusicPlayer.Place.CAVE : MusicPlayer.Place.of(currentBiome());
+        return new MusicPlayer.Situation(place, day.daylight() < 0.3f);
+    }
+
+    /** Commande /musique qui coupe ou remet la musique. */
+    private void musicCommand(String argument) {
+        String answer;
+        if (argument.isEmpty()) {
+            music.setOn(!music.isOn());
+            answer = music.isOn() ? "Musique activée" : "Musique coupée";
+        } else if (argument.equals("suivante")) {
+            music.next();
+            answer = "Morceau suivant...";
+        } else if (argument.matches("\\d{1,3}") && Integer.parseInt(argument) <= 100) {
+            music.setVolume(Integer.parseInt(argument) / 100f);
+            answer = "Volume de la musique : " + argument + " %";
+        } else {
+            answer = "Usage : /musique, /musique suivante, /musique 0 à 100";
+        }
+        chat.add("", answer, glfwGetTime());
+    }
+
     private void update(float dt) {
+        music.update(dt);
         receiveMessages();
         if (disconnectReason != null) {
             if (input.wasPressed(GLFW_KEY_ESCAPE) || input.wasPressed(GLFW_KEY_ENTER)) {
@@ -557,7 +587,9 @@ public final class Game {
         }
         if (chat.isOpen()) {
             String said = chat.update(input);
-            if (said != null) {
+            if (said != null && said.startsWith("/musique")) {
+                musicCommand(said.substring("/musique".length()).trim());
+            } else if (said != null) {
                 connection.send(new Message.ChatSend(said));
             }
         } else if (input.wasPressed(GLFW_KEY_ENTER) || input.wasPressed(GLFW_KEY_KP_ENTER)) {
@@ -1243,6 +1275,8 @@ public final class Game {
                 localServer.stop(); 
             }
             if (playerRenderer != null) playerRenderer.delete();
+            if (music != null) music.shutdown();
+            if (sound != null) sound.shutdown();
             if (sound != null) sound.shutdown();
             if (itemRenderer != null) itemRenderer.delete();
             if (text != null) text.delete();

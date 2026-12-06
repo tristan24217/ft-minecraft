@@ -8,7 +8,7 @@ Un monde en voxels généré procéduralement, en Java, avec rendu OpenGL fait m
 - **LWJGL 3** : fenêtre (GLFW) et bindings OpenGL bruts, sans moteur
 - **JOML** : matrices, vecteurs, quaternions
 - **OpenAL** (son en 3D) et **stb_vorbis** (fichiers OGG), fournis par LWJGL
-- Sons tirés de projets libres (Minetest Game, VoxeLibre) : auteurs et licences dans `CREDITS-SONS.md`
+- Sons et musiques tirés de projets libres (Minetest Game, VoxeLibre) : auteurs et licences dans `CREDITS-SONS.md`
 
 ## Execution (Debian / WSL)
 
@@ -82,6 +82,10 @@ Serveur dédié : `say message` dans son terminal parle à tous les joueurs, `st
 | F11 | Plein écran |
 | B, N, G | Tests : turbo en vol, traverser les blocs, biome suivant |
 
+La musique joue de temps en temps, selon le biome, la nuit ou sous terre. Dans le chat : `/musique`
+la coupe ou la remet, `/musique suivante` lance un autre morceau, `/musique 0` à `/musique 100` règle
+son volume (30 par défaut).
+
 ## Organisation du code
 
 ```
@@ -94,6 +98,7 @@ src/main/java/ftminecraft/
   net/           messages, encodage, liaisons locale et TCP
   server/        serveur qui fait autorité : joueurs, modifications, objets au sol, heure
   client/        Game (boucle), caméra, chargement des chunks, chat, HUD, autres joueurs
+  client/audio/  bruitages en 3D (OpenAL), pas et sons des autres, musique en streaming
   client/render/ maillage, monde, ciel, ombres, occlusion ambiante, nuages, eau, texte, objets, joueurs
 src/main/resources/shaders/   shaders GLSL
 ```
