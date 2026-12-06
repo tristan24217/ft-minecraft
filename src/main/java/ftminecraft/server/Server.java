@@ -238,7 +238,8 @@ public final class Server {
                 edits.record(set.x(), set.y(), set.z(), block);
                 world.setBlock(set.x(), set.y(), set.z(), block);
                 broadcast(new Message.BlockChanged(set.x(), set.y(), set.z(), set.block()), session);
-                if (block == Block.AIR && old != Block.AIR && old != Block.WATER) {
+                boolean broken = block == Block.AIR || (block == Block.WATER && old == Block.ICE); // la glace fond en eau
+                if (broken && old != Block.AIR && old != Block.WATER) {
                     items.spawnFromBlock(old, set.x(), set.y(), set.z());
                 }
             }

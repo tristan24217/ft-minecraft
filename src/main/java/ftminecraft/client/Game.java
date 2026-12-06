@@ -829,7 +829,7 @@ public final class Game {
 
     private void breakBlock(int x, int y, int z) {
         Block block = Block.byId(world.blockId(x, y, z));
-        if (block == Block.AIR || !changeBlock(x, y, z, Block.AIR)) {
+        if (block == Block.AIR || !changeBlock(x, y, z, leftBehind(block, x, y, z))) {
             return;
         }
         SoundMaterial material = SoundMaterial.of(block);
@@ -841,6 +841,14 @@ public final class Game {
         if (above.plant || above == Block.CACTUS) {
             breakBlock(x, y + 1, z);
         }
+    }
+
+    /** Ce qui reste à la place d'un bloc cassé. */
+    private Block leftBehind(Block block, int x, int y, int z) {
+        if (block == Block.ICE && Block.byId(world.blockId(x, y - 1, z)) != Block.AIR) {
+            return Block.WATER;
+        }
+        return Block.AIR;
     }
 
     private void placeBlock() {
