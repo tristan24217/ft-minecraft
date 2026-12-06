@@ -1,5 +1,6 @@
 package ftminecraft.client;
 
+import ftminecraft.client.audio.EntitySounds;
 import ftminecraft.client.audio.PlayerSounds;
 import ftminecraft.client.audio.SoundMaterial;
 import ftminecraft.client.audio.SoundSystem;
@@ -150,7 +151,8 @@ public final class Game {
     private final Chat chat = new Chat();
     private final FirstPersonHand hand = new FirstPersonHand();
     private SoundSystem sound;
-    private PlayerSounds playerSounds;
+    private PlayerSounds playerSounds; // Nos sons
+    private EntitySounds entitySounds; // Ceux des autres
     private final Matrix4f viewRotation = new Matrix4f();
     private final Vector3f lightInView = new Vector3f();
     private int health = Player.MAX_HEALTH;
@@ -236,6 +238,7 @@ public final class Game {
         hud = new Hud(text, itemRenderer, worldRenderer);
         sound = new SoundSystem();
         playerSounds = new PlayerSounds(sound);
+        entitySounds = new EntitySounds(sound);
         connectToServer();
         connection.send(new Message.Hello(MessageCodec.PROTOCOL_VERSION, options.name()));
         Message.Welcome welcome = waitForWelcome();
@@ -347,9 +350,11 @@ public final class Game {
         while ((message = connection.poll()) != null) {
             if (message instanceof Message.BlockChanged changed) {
                 Block block = Block.byId(changed.block());
+                Block old = Block.byId(world.blockId(changed.x(), changed.y(), changed.z()));
                 edits.record(changed.x(), changed.y(), changed.z(), block);
                 if (world.setBlock(changed.x(), changed.y(), changed.z(), block)) {
                     streamer.blockChanged(changed.x(), changed.z());
+                    entitySounds.blockChanged(old, block, changed.x(), changed.y(), changed.z());
                 }
             } else if (message instanceof Message.ChunkEdits chunkEdits) {
                 applyChunkEdits(chunkEdits);
@@ -395,9 +400,15 @@ public final class Game {
                 RemotePlayer who = event.mob() ? mobs.get(event.id()) : remotePlayers.get(event.id());
                 if (who != null) {
                     switch (event.event()) {
-                        case Message.EntityEvent.HURT -> who.hurt();
+                        case Message.EntityEvent.HURT -> {
+                            entitySounds.hurt(who, event.mob());
+                            who.hurt();
+                        }
                         case Message.EntityEvent.SWING -> who.swingArm();
-                        case Message.EntityEvent.DIED -> who.die();
+                        case Message.EntityEvent.DIED -> {
+                            entitySounds.died(who, event.mob());
+                            who.die();
+                        }
                         case Message.EntityEvent.BURNING -> who.burning = true;
                         default -> { }
                     }
@@ -668,6 +679,7 @@ public final class Game {
         for (RemotePlayer mob : mobs.values()) {
             mob.update(dt);
         }
+        entitySounds.update(world, remotePlayers.values(), mobs.values(), dt);
         remotePlayers.values().removeIf(RemotePlayer::isDeathOver);
         mobs.values().removeIf(RemotePlayer::isDeathOver);
         items.update(dt, myId, player.position, remotePlayers);

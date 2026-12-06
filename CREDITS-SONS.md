@@ -19,3 +19,22 @@ Source : <https://github.com/luanti-org/minetest_game>, dossier `mods/default/so
 | `default_ice_dug.ogg` | [Angel_Perez_Grandi](https://freesound.org/people/Angel_Perez_Grandi/sounds/49190/) | CC BY 3.0 |
 | `default_water_footstep.*` | [AGFX](https://www.freesound.org/people/AGFX/packs/1253/) | CC BY 3.0 |
 | `player_damage.ogg` | [sonictechtonic](https://www.freesound.org/people/sonictechtonic/sounds/241872/) | CC BY 3.0 |
+
+## Minetest Game (mod `fire`)
+
+Source : <https://github.com/luanti-org/minetest_game>, dossier `mods/fire/sounds`
+(crédits d'origine : `mods/fire/README.md`).
+
+| Fichiers | Auteur | Licence |
+| --- | --- | --- |
+| `fire_extinguish_flame.*` | Perttu Ahola (celeron55) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+
+## VoxeLibre (mod `mobs_mc`)
+
+Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/ENTITIES/mobs_mc/sounds`
+(crédits d'origine : `mods/ENTITIES/mobs_mc/LICENSE-media.md`).
+
+| Fichiers | Auteur | Licence |
+| --- | --- | --- |
+| `mobs_mc_zombie_growl.ogg` | [Under7dude](https://freesound.org/people/Under7dude/sounds/163445/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `mobs_mc_zombie_hurt.ogg`, `mobs_mc_zombie_death.ogg` | [haratman](https://freesound.org/people/haratman/sounds/393749/) | CC0 1.0 |

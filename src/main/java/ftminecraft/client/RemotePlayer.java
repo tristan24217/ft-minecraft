@@ -17,6 +17,8 @@ public final class RemotePlayer {
     public float yaw;
     public float pitch;
     public boolean burning;
+    public double stepMark;
+    public double growlTimer;
     
     private final Vector3d target = new Vector3d();
      private float targetYaw;
@@ -60,6 +62,11 @@ public final class RemotePlayer {
             deathTime = 0;
             hurtTime = HURT_TIME;
         }
+    }
+
+    /** Distance parcourue depuis son apparition. */
+    public double walked() {
+        return walked;
     }
 
     public boolean isDying() {
