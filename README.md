@@ -7,7 +7,8 @@ Un monde en voxels généré procéduralement, en Java, avec rendu OpenGL fait m
 - **Java 17+** et **Maven**
 - **LWJGL 3** : fenêtre (GLFW) et bindings OpenGL bruts, sans moteur
 - **JOML** : matrices, vecteurs, quaternions
-- À venir : OpenAL
+- **OpenAL** (son en 3D) et **stb_vorbis** (fichiers OGG), fournis par LWJGL
+- Sons tirés de projets libres (Minetest Game, VoxeLibre) : auteurs et licences dans `CREDITS-SONS.md`
 
 ## Execution (Debian / WSL)
 

@@ -1,5 +1,8 @@
 package ftminecraft.client;
 
+import ftminecraft.client.audio.PlayerSounds;
+import ftminecraft.client.audio.SoundMaterial;
+import ftminecraft.client.audio.SoundSystem;
 import ftminecraft.client.render.AmbientOcclusion;
 import ftminecraft.client.render.CloudRenderer;
 import ftminecraft.client.render.ItemRenderer;
@@ -146,6 +149,8 @@ public final class Game {
     private String disconnectReason;
     private final Chat chat = new Chat();
     private final FirstPersonHand hand = new FirstPersonHand();
+    private SoundSystem sound;
+    private PlayerSounds playerSounds;
     private final Matrix4f viewRotation = new Matrix4f();
     private final Vector3f lightInView = new Vector3f();
     private int health = Player.MAX_HEALTH;
@@ -229,6 +234,8 @@ public final class Game {
         itemRenderer = new ItemRenderer();
         playerRenderer = new PlayerRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
+        sound = new SoundSystem();
+        playerSounds = new PlayerSounds(sound);
         connectToServer();
         connection.send(new Message.Hello(MessageCodec.PROTOCOL_VERSION, options.name()));
         Message.Welcome welcome = waitForWelcome();
@@ -398,6 +405,7 @@ public final class Game {
             } else if (message instanceof Message.PlayerHealth life) {
                 if (life.health() < health) {
                     hurtFlash = HURT_FLASH_TIME;
+                    sound.playLocal("player_damage", 3.0f);
                     player.knockback(life.knockX(), life.knockY(), life.knockZ());
                 }
                 health = life.health();
@@ -628,8 +636,10 @@ public final class Game {
         controls.descend = input.isDown(GLFW_KEY_LEFT_SHIFT);
         controls.sprint = input.isDown(GLFW_KEY_LEFT_CONTROL);
         controls.boost = input.isDown(GLFW_KEY_B);
+        double previousVelocityY = player.velocity.y;
         player.update(world, controls, dt);
         hand.update(dt, Math.hypot(player.velocity.x, player.velocity.z), player.isOnGround());
+        playerSounds.update(world, player, previousVelocityY, dt);
 
         boolean sprinting = controls.sprint && (controls.forward != 0 || controls.right != 0);
         float targetFov = sprinting ? SPRINT_FOV : BASE_FOV;
@@ -638,6 +648,8 @@ public final class Game {
 
         player.position.x += options.autoFlySpeed() * dt;
         followPlayer();
+        camera.direction(lookDirection);
+        sound.setListener(camera.position, lookDirection);
         interact(dt);
 
         // Jet du bloc tenu.
@@ -820,8 +832,11 @@ public final class Game {
         if (block == Block.AIR || !changeBlock(x, y, z, Block.AIR)) {
             return;
         }
+        SoundMaterial material = SoundMaterial.of(block);
+        if (material != null) {
+            sound.play(material.dug, x + 0.5, y + 0.5, z + 0.5, material.dugGain);
+        }
         // Le serveur fait tomber l'objet du bloc, chez tout le monde.
-        // Une plante ou un cactus posé dessus perd son appui et part avec.
         Block above = Block.byId(world.blockId(x, y + 1, z));
         if (above.plant || above == Block.CACTUS) {
             breakBlock(x, y + 1, z);
@@ -860,6 +875,10 @@ public final class Game {
         if (changeBlock(x, y, z, held)) {
             inventory.removeHeld();
             inventoryChanged = true;
+            SoundMaterial material = SoundMaterial.of(held);
+            if (material != null) {
+                sound.play(material.place, x + 0.5, y + 0.5, z + 0.5, material.placeGain);
+            }
         }
     }
 
@@ -1204,6 +1223,7 @@ public final class Game {
                 localServer.stop(); 
             }
             if (playerRenderer != null) playerRenderer.delete();
+            if (sound != null) sound.shutdown();
             if (itemRenderer != null) itemRenderer.delete();
             if (text != null) text.delete();
             if (clouds != null) clouds.delete();
