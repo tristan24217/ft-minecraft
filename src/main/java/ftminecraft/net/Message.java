@@ -74,6 +74,9 @@ public sealed interface Message {
     /** Disparition d'un objet. */
     record ItemRemoved(int id) implements Message {}
 
+    /** La pile a changé de taille : une pile voisine du même bloc s'y est ajoutée. */
+    record ItemCount(int id, int count) implements Message {}
+
     /** Rammasage de l'objet. */
     record ItemCollected(int id, int playerId, byte block, int count) implements Message {}
 

@@ -56,6 +56,13 @@ public final class ClientItems {
         entries.remove(id);
     }
 
+    public void countChanged(int id, int count) {
+        Entry entry = entries.get(id);
+        if (entry != null) {
+            entry.item.count = count;
+        }
+    }
+
     public void collected(int id, int playerId) {
         Entry entry = entries.get(id);
         if (entry != null) {

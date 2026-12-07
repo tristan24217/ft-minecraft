@@ -389,6 +389,8 @@ public final class Game {
                 items.moved(moved.id(), moved.x(), moved.y(), moved.z());
             } else if (message instanceof Message.ItemRemoved removed) {
                 items.removed(removed.id());
+            } else if (message instanceof Message.ItemCount count) {
+                items.countChanged(count.id(), count.count());
             } else if (message instanceof Message.ItemCollected collected) {
                 items.collected(collected.id(), collected.playerId());
                 if (collected.playerId() == myId) {

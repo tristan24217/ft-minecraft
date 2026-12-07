@@ -35,6 +35,10 @@ final class ItemManager {
     private static final double PICKUP_REACH_VERTICAL = 0.5;
 
     private static final double MOVE_THRESHOLD_SQUARED = 0.01 * 0.01;
+    // Regroupement de deux piles du même bloc si elles sont proches.
+    private static final double MERGE_REACH = 0.75;
+    private static final double MERGE_REACH_VERTICAL = 0.5;
+    private static final int MERGE_INTERVAL_TICKS = 5;
 
     private record Rest(DroppedItem item, int count) {}
 
@@ -53,6 +57,7 @@ final class ItemManager {
     private final Map<Integer, Entry> items = new LinkedHashMap<>();
     private final Random random = new Random();
     private int nextId = 1;
+    private int ticks;
 
     ItemManager(ServerWorld world, Consumer<Message> broadcast) {
         this.world = world;
@@ -156,6 +161,43 @@ final class ItemManager {
             DroppedItem item = add(old.block, rest.count(), old.position.x, old.position.y, old.position.z, 0);
             item.velocity.set(old.velocity);
         }
+        if (++ticks % MERGE_INTERVAL_TICKS == 0) {
+            mergeStacks();
+        }
+    }
+
+    /**
+     * Regroupe les piles voisines du même bloc posées au sol, tant qu'elles ne dépassent pas 64.
+     */
+    private void mergeStacks() {
+        List<DroppedItem> all = new ArrayList<>();
+        for (Entry entry : items.values()) {
+            all.add(entry.item);
+        }
+        for (int i = 0; i < all.size(); i++) {
+            DroppedItem a = all.get(i);
+            for (int j = i + 1; j < all.size() && a.count > 0 && a.count < Inventory.MAX_STACK; j++) {
+                DroppedItem b = all.get(j);
+                if (b.count == 0 || !canMerge(a, b)) {
+                    continue;
+                }
+                DroppedItem big = a.count >= b.count ? a : b;
+                DroppedItem small = big == a ? b : a;
+                big.count += small.count;
+                small.count = 0;
+                items.remove(small.id);
+                broadcast.accept(new Message.ItemRemoved(small.id));
+                broadcast.accept(new Message.ItemCount(big.id, big.count));
+            }
+        }
+    }
+
+    private static boolean canMerge(DroppedItem a, DroppedItem b) {
+        return a.block == b.block && a.isOnGround() && b.isOnGround()
+                && a.count + b.count <= Inventory.MAX_STACK
+                && Math.abs(a.position.x - b.position.x) < MERGE_REACH
+                && Math.abs(a.position.z - b.position.z) < MERGE_REACH
+                && Math.abs(a.position.y - b.position.y) < MERGE_REACH_VERTICAL;
     }
 
     /** Le joueur le plus proche qui peut ramasser l'objet. */

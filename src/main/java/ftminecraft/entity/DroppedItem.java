@@ -26,7 +26,7 @@ public final class DroppedItem {
 
     public final int id;        // numéro donné par le serveur, le même chez tous les clients
     public final Block block;
-    public final int count;
+    public int count;
     public final Vector3d position = new Vector3d();
     public final Vector3d velocity = new Vector3d();
 
@@ -46,6 +46,7 @@ public final class DroppedItem {
     public double age() { return age; }
 
     public boolean canBePickedUp() { return pickupDelay <= 0; }
+    public boolean isOnGround() { return onGround; }
 
     public void ageBy(double dt) {
         age += dt;

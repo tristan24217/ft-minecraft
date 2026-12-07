@@ -15,7 +15,7 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 9;
+    public static final int PROTOCOL_VERSION = 10;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
     private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8, ATTACK_MOB = 9, RESPAWN = 10, SWING = 11;
@@ -23,6 +23,7 @@ public final class MessageCodec {
     private static final int PLAYER_JOINED = 25, PLAYER_UPDATE = 26, PLAYER_LEFT = 27;
     private static final int ITEM_SPAWNED = 28, ITEM_MOVED = 29, ITEM_REMOVED = 30, ITEM_COLLECTED = 31, CHAT = 32;
     private static final int MOB_SPAWNED = 33, MOB_MOVED = 34, MOB_REMOVED = 35, PLAYER_HEALTH = 36, ENTITY_EVENT = 37;
+    private static final int ITEM_COUNT = 38;
 
     private MessageCodec() {}
 
@@ -165,6 +166,10 @@ public final class MessageCodec {
             } else if (message instanceof Message.ItemRemoved m) {
                 out.writeByte(ITEM_REMOVED);
                 out.writeInt(m.id());
+            } else if (message instanceof Message.ItemCount m) {
+                out.writeByte(ITEM_COUNT);
+                out.writeInt(m.id());
+                out.writeInt(m.count());
             } else if (message instanceof Message.ItemCollected m) {
                 out.writeByte(ITEM_COLLECTED);
                 out.writeInt(m.id());
@@ -258,6 +263,7 @@ public final class MessageCodec {
             case ITEM_MOVED -> message = new Message.ItemMoved(in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble());
             case ITEM_REMOVED -> message = new Message.ItemRemoved(in.readInt());
+            case ITEM_COUNT -> message = new Message.ItemCount(in.readInt(), in.readInt());
             case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte(),
                     in.readInt());
             case CHAT -> message = new Message.Chat(in.readUTF(), in.readUTF());
