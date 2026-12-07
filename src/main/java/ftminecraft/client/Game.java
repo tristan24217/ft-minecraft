@@ -241,7 +241,7 @@ public final class Game {
         itemRenderer = new ItemRenderer();
         playerRenderer = new PlayerRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
-        inventoryScreen = new InventoryScreen(text, itemRenderer, worldRenderer);
+        inventoryScreen = new InventoryScreen(text, itemRenderer, worldRenderer, this::tossFromScreen);
         sound = new SoundSystem();
         playerSounds = new PlayerSounds(sound);
         entitySounds = new EntitySounds(sound);
@@ -383,7 +383,8 @@ public final class Game {
                     System.out.println("[ft_minecraft] " + other.name + " est parti");
                 }
             } else if (message instanceof Message.ItemSpawned spawned) {
-                items.spawned(spawned.id(), Block.byId(spawned.block()), spawned.x(), spawned.y(), spawned.z());
+                items.spawned(spawned.id(), Block.byId(spawned.block()), spawned.count(),
+                        spawned.x(), spawned.y(), spawned.z());
             } else if (message instanceof Message.ItemMoved moved) {
                 items.moved(moved.id(), moved.x(), moved.y(), moved.z());
             } else if (message instanceof Message.ItemRemoved removed) {
@@ -391,7 +392,7 @@ public final class Game {
             } else if (message instanceof Message.ItemCollected collected) {
                 items.collected(collected.id(), collected.playerId());
                 if (collected.playerId() == myId) {
-                    pickUp(Block.byId(collected.block()));
+                    pickUp(Block.byId(collected.block()), collected.count());
                 }
             } else if (message instanceof Message.MobSpawned spawned) {
                 mobs.put(spawned.id(), new RemotePlayer(spawned.id(), "zombie", spawned.x(), spawned.y(),
@@ -432,6 +433,7 @@ public final class Game {
                     System.out.println("[ft_minecraft] Vous êtes mort");
                     chat.close(input);
                     closeInventory();
+                    inventory.clear();
                     input.setCaptured(false);
                 }
             } else if (message instanceof Message.Chat line) {
@@ -473,12 +475,14 @@ public final class Game {
     }
 
     /** Le serveur valide la prise d'un objet. */
-    private void pickUp(Block block) {
-        if (inventory.add(block)) {
+    private void pickUp(Block block, int count) {
+        int added = inventory.add(block, count);
+        if (added > 0) {
             inventoryChanged = true;
-        } else {
-            connection.send(new Message.TossItem(block.id(), player.position.x, player.position.y + 0.5,
-                    player.position.z, 0, 1, 0));
+        }
+        if (added < count) {
+            connection.send(new Message.TossItem(block.id(), count - added, player.position.x,
+                    player.position.y + 0.5, player.position.z, 0, 1, 0));
         }
     }
 
@@ -488,9 +492,14 @@ public final class Game {
     }
 
     private void sendSnapshot() {
+        Inventory sent = inventory;
+        if (inventoryScreen.isCarrying()) {
+            sent = inventory.copy();
+            inventoryScreen.addCarriedTo(sent);
+        }
         connection.send(new Message.PlayerSnapshot(new PlayerSave.State(player.position.x, player.position.y,
                 player.position.z, camera.yaw(), camera.pitch(), player.isFlying(), player.isNoclip()),
-                inventory.toBytes()));
+                sent.toBytes()));
     }
 
     private void logEnvironment() {
@@ -726,7 +735,7 @@ public final class Game {
 
         // Jet du bloc tenu.
         if (input.wasPressed(GLFW_KEY_Q) && !menu) {
-            tossHeldBlock();
+            tossHeldBlock(input.isDown(GLFW_KEY_LEFT_CONTROL) || input.isDown(GLFW_KEY_RIGHT_CONTROL));
         }
         updateOthers(dt);
         sendUpdates(dt);
@@ -789,33 +798,38 @@ public final class Game {
         return true;
     }
 
-    /** Jette devant soi un exemplaire du bloc en main. */
-    private void tossHeldBlock() {
+    /** Jette devant soi un exemplaire du bloc en main, ou toute la pile. */
+    private void tossHeldBlock(boolean wholeStack) {
         Block held = inventory.held();
-        if (held == null || !inventory.removeHeld()) {
+        if (held == null) {
             return;
         }
+        int slot = inventory.selectedSlot();
+        int count = wholeStack ? inventory.count(slot) : 1;
+        inventory.set(slot, held, inventory.count(slot) - count);
         inventoryChanged = true;
-        toss(held);
+        toss(held, count);
     }
 
     /** Lance un bloc devant soi. */
-    private void toss(Block block) {
+    private void toss(Block block, int count) {
         camera.direction(lookDirection);
-        connection.send(new Message.TossItem(block.id(), camera.position.x, camera.position.y - 0.3, camera.position.z,
-                (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
+        connection.send(new Message.TossItem(block.id(), count, camera.position.x, camera.position.y - 0.3,
+                camera.position.z, (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
+    }
+
+    /** L'écran d'inventaire jette une pile. */
+    private void tossFromScreen(Block block, int count) {
+        inventoryChanged = true;
+        toss(block, count);
     }
 
     /** Ferme l'écran d'inventaire. */
     private void closeInventory() {
-        if (!inventoryScreen.isOpen()) {
-            return;
+        if (inventoryScreen.isOpen()) {
+            inventoryScreen.close(inventory);
+            inventoryChanged = true;
         }
-        int left = inventoryScreen.close(inventory);
-        for (int i = 0; i < left; i++) {
-            toss(inventoryScreen.carried());
-        }
-        inventoryChanged = true;
     }
 
     /** Vise le bloc au centre de l'écran, puis casse ou pose. */

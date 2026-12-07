@@ -148,6 +148,41 @@ public final class Inventory {
         return text.toString();
     }
 
+    public int add(Block block, int count) {
+        int added = 0;
+        while (added < count && add(block)) {
+            added++;
+        }
+        return added;
+    }
+
+    /** Combien de blocs de ce type peuvent encore entrer. */
+    public int roomFor(Block block) {
+        int room = 0;
+        for (int i = 0; i < SIZE; i++) {
+            if (counts[i] == 0) {
+                room += MAX_STACK;
+            } else if (blocks[i] == block) {
+                room += MAX_STACK - counts[i];
+            }
+        }
+        return room;
+    }
+
+    /** Vide tout l'inventaire. */
+    public void clear() {
+        for (int i = 0; i < SIZE; i++) {
+            set(i, null, 0);
+        }
+    }
+
+    /** Une copie indépendante. */
+    public Inventory copy() {
+        Inventory copy = new Inventory();
+        copy.fromBytes(toBytes());
+        return copy;
+    }
+
     /** Reste-t-il de la place pour ce bloc ? */
     public boolean hasRoomFor(Block block) {
         for (int i = 0; i < SIZE; i++) {

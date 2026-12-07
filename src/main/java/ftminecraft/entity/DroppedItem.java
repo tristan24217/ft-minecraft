@@ -26,6 +26,7 @@ public final class DroppedItem {
 
     public final int id;        // numéro donné par le serveur, le même chez tous les clients
     public final Block block;
+    public final int count;
     public final Vector3d position = new Vector3d();
     public final Vector3d velocity = new Vector3d();
 
@@ -33,9 +34,10 @@ public final class DroppedItem {
     private double age;
     private boolean onGround;
 
-    public DroppedItem(int id, Block block, double x, double y, double z, double pickupDelay) {
+    public DroppedItem(int id, Block block, int count, double x, double y, double z, double pickupDelay) {
         this.id = id;
         this.block = block;
+        this.count = count;
         this.position.set(x, y, z);
         this.pickupDelay = pickupDelay;
     }

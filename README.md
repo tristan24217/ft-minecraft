@@ -69,8 +69,8 @@ Serveur dédié : `say message` dans son terminal parle à tous les joueurs, `st
 | Clic gauche | Capturer la souris, puis casser un bloc |
 | Clic droit | Poser le bloc en main |
 | 1 à 9, molette | Choisir le bloc en main |
-| A (Q en QWERTY) | Jeter le bloc en main |
-| E | Inventaire : clic gauche prend ou pose une pile, clic droit en prend la moitié ou pose un bloc, Maj + clic l'envoie entre le sac et la barre rapide, 1 à 9 l'échange avec la barre rapide |
+| A (Q en QWERTY) | Jeter le bloc en main (Ctrl + A : toute la pile) |
+| E | Inventaire : clic gauche prend ou pose une pile, clic droit en prend la moitié ou pose un bloc, Maj + clic l'envoie entre le sac et la barre rapide, 1 à 9 l'échange avec la barre rapide, A jette, clic hors de l'inventaire jette la pile tenue |
 | Entrée | Chat |
 | T maintenu | Accélérer le temps |
 | Flèches | Regarder (secours si la souris ne marche pas) |
@@ -123,6 +123,6 @@ Chaque étape se termine par quelque chose de testable.
 | 7 | Rendu avancé : lumière directionnelle, ombres, SSAO, eau transparente, brouillard, ciel, nuages 3D, rendu sous l'eau | Comparaison avant/après, 25 FPS minimum en 1080p | fait |
 | 8 | Interface : overlay (FPS, triangles, cubes, chunks), barre d'inventaire | Overlays affichés avec une touche | fait |
 | 9 | Multijoueur : serveur dédié, 4 joueurs ou plus, synchronisation des blocs et des objets, chat, macOS | Deux clients se voient et construisent ensemble | fait |
-| 10 | Monstres : apparition, poursuite, combat, synchronisation, animations | Un zombie nous poursuit et peut nous tuer, visible par tous les joueurs | |
-| 11 | Sons : musique par biome avec fondu, sons d'actions, atténuation avec la distance | Ambiance qui change en passant d'un biome à l'autre | |
-| 12 | Finitions, optimisation, bonus | Passage complet du sujet | |
+| 10 | Monstres : apparition, poursuite, combat, synchronisation, animations | Un zombie nous poursuit et peut nous tuer, visible par tous les joueurs | fait |
+| 11 | Sons : musique par biome avec fondu, sons d'actions, atténuation avec la distance | Ambiance qui change en passant d'un biome à l'autre | fait |
+| 12 | Finitions, optimisation, bonus : écran d'inventaire, objets en piles, inventaire lâché à la mort... | Passage complet du sujet | en cours |

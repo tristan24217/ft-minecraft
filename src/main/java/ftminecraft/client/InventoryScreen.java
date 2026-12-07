@@ -11,6 +11,7 @@ import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 
 import java.util.Locale;
+import java.util.function.ObjIntConsumer;
 
 /**
  * L'écran d'inventaire comme celui de Minecraft : les 27 emplacements du sac au-dessus, la
@@ -39,15 +40,17 @@ public final class InventoryScreen {
     private final TextRenderer text;
     private final ItemRenderer items;
     private final WorldRenderer world;
+    private final ObjIntConsumer<Block> toss;
 
     private boolean open;
     private Block carried;
     private int carriedCount;
 
-    public InventoryScreen(TextRenderer text, ItemRenderer items, WorldRenderer world) {
+    public InventoryScreen(TextRenderer text, ItemRenderer items, WorldRenderer world, ObjIntConsumer<Block> toss) {
         this.text = text;
         this.items = items;
         this.world = world;
+        this.toss = toss;
     }
 
     public boolean isOpen() {
@@ -61,14 +64,27 @@ public final class InventoryScreen {
     /**
      * Ferme l'écran et range la pile tenue par la souris.
      */
-    public int close(Inventory inventory) {
+    public void close(Inventory inventory) {
         open = false;
-        while (carriedCount > 0 && inventory.add(carried)) {
-            carriedCount--;
+        if (carriedCount > 0) {
+            int left = carriedCount - inventory.add(carried, carriedCount);
+            if (left > 0) {
+                toss.accept(carried, left);
+            }
+            carriedCount = 0;
         }
-        int left = carriedCount;
-        carriedCount = 0;
-        return left;
+    }
+
+    /** La souris tient-elle une pile ? */
+    public boolean isCarrying() {
+        return carriedCount > 0;
+    }
+
+    /** Ajoute la pile tenue par la souris à cet inventaire. */
+    public void addCarriedTo(Inventory inventory) {
+        if (carriedCount > 0) {
+            inventory.add(carried, carriedCount);
+        }
     }
 
     /** Le bloc de ce qui reste après close(), à jeter. */
@@ -78,16 +94,26 @@ public final class InventoryScreen {
 
     /** Les clics et les touches de l'image. */
     public boolean update(Input input, Inventory inventory, int width, int height) {
-        int slot = slotAt(input.cursorX(), input.cursorY(), width, height);
+        double x = input.cursorX();
+        double y = input.cursorY();
+        int slot = slotAt(x, y, width, height);
         if (slot < 0) {
-            return false;
+            return carriedCount > 0 && !insidePanel(x, y, width, height) && tossCarried(input);
         }
         boolean shift = input.isDown(GLFW_KEY_LEFT_SHIFT) || input.isDown(GLFW_KEY_RIGHT_SHIFT);
+        boolean control = input.isDown(GLFW_KEY_LEFT_CONTROL) || input.isDown(GLFW_KEY_RIGHT_CONTROL);
         boolean changed = false;
+        if (input.wasPressed(GLFW_KEY_Q) && carriedCount == 0 && inventory.count(slot) > 0) {
+            Block block = inventory.block(slot);
+            int count = control ? inventory.count(slot) : 1;
+            inventory.set(slot, block, inventory.count(slot) - count);
+            toss.accept(block, count);
+            changed = true;
+        }
         if (input.leftClicked()) {
-            changed = shift && carriedCount == 0 ? quickMove(inventory, slot) : leftClick(inventory, slot);
+            changed |= shift && carriedCount == 0 ? quickMove(inventory, slot) : leftClick(inventory, slot);
         } else if (input.rightClicked()) {
-            changed = rightClick(inventory, slot);
+            changed |= rightClick(inventory, slot);
         }
         for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
             if (input.wasPressed(GLFW_KEY_1 + i) && carriedCount == 0 && i != slot) {
@@ -99,6 +125,17 @@ public final class InventoryScreen {
             }
         }
         return changed;
+    }
+
+    /** Clic hors de l'écran : toute la pile tenue tombe (clic gauche), ou un seul bloc (clic droit). */
+    private boolean tossCarried(Input input) {
+        int count = input.leftClicked() ? carriedCount : input.rightClicked() ? 1 : 0;
+        if (count == 0) {
+            return false;
+        }
+        toss.accept(carried, count);
+        carriedCount -= count;
+        return true;
     }
 
     /** Prendre toute la pile, la poser, compléter une pile du même bloc, ou échanger les deux. */
@@ -257,6 +294,13 @@ public final class InventoryScreen {
             }
         }
         return -1;
+    }
+
+    private static boolean insidePanel(double x, double y, int width, int height) {
+        int s = TextRenderer.autoScale(width, height);
+        int left = panelLeft(width, s);
+        int top = panelTop(height, s);
+        return x >= left && x < left + PANEL_WIDTH * s && y >= top && y < top + PANEL_HEIGHT * s;
     }
 
     private static int panelLeft(int width, int s) {

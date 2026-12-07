@@ -34,7 +34,7 @@ public sealed interface Message {
     record Swing() implements Message {}
 
     /** Le joueur jette un exemplaire un bloc dans une direction. */
-    record TossItem(byte block, double x, double y, double z, float dx, float dy, float dz) implements Message {}
+    record TossItem(byte block, int count, double x, double y, double z, float dx, float dy, float dz) implements Message {}
 
     /** Le joueur dit quelque chose dans le chat. */
     record ChatSend(String text) implements Message {}
@@ -66,7 +66,7 @@ public sealed interface Message {
     record PlayerLeft(int id) implements Message {}
 
     /** Un objet est tombe au sol. */
-    record ItemSpawned(int id, byte block, double x, double y, double z) implements Message {}
+    record ItemSpawned(int id, byte block, int count, double x, double y, double z) implements Message {}
 
     /** Nouvelle position de l'objet au sol. */
     record ItemMoved(int id, double x, double y, double z) implements Message {}
@@ -75,7 +75,7 @@ public sealed interface Message {
     record ItemRemoved(int id) implements Message {}
 
     /** Rammasage de l'objet. */
-    record ItemCollected(int id, int playerId, byte block) implements Message {}
+    record ItemCollected(int id, int playerId, byte block, int count) implements Message {}
 
     /** Apparition d'un monstre. */
     record MobSpawned(int id, byte type, double x, double y, double z, float yaw, float pitch) implements Message {}

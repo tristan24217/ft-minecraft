@@ -1,5 +1,6 @@
 package ftminecraft.server;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.function.Consumer;
 import org.joml.Vector3d;
 
 import ftminecraft.entity.DroppedItem;
+import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Message;
@@ -25,12 +27,16 @@ final class ItemManager {
     private static final double BREAK_PICKUP_DELAY = 0.5;
     private static final double THROW_PICKUP_DELAY = 1.5;
     private static final double THROW_SPEED = 6.0;
+    private static final double DEATH_PICKUP_DELAY = 2.0;
+    private static final double DEATH_SPREAD = 2.5;
 
     // Zone de ramassage autour du corps du joueur
     private static final double PICKUP_REACH = 1.0;
     private static final double PICKUP_REACH_VERTICAL = 0.5;
 
     private static final double MOVE_THRESHOLD_SQUARED = 0.01 * 0.01;
+
+    private record Rest(DroppedItem item, int count) {}
 
     private static final class Entry {
         final DroppedItem item;
@@ -59,12 +65,12 @@ final class ItemManager {
 
     /** Saut d'un bloc qu'on vient de casser. */
     void spawnFromBlock(Block block, int x, int y, int z) {
-        DroppedItem item = add(block, x + 0.5, y + 0.5 - DroppedItem.SIZE / 2, z + 0.5, BREAK_PICKUP_DELAY);
+        DroppedItem item = add(block, 1, x + 0.5, y + 0.5 - DroppedItem.SIZE / 2, z + 0.5, BREAK_PICKUP_DELAY);
         item.velocity.set(random.nextDouble() * 2 - 1, 2.5 + random.nextDouble(), random.nextDouble() * 2 - 1);
     }
 
     /** Jet d'un objet dans une direction. */
-    void toss(Block block, double x, double y, double z, double dirX, double dirY, double dirZ) {
+    void toss(Block block, int count, double x, double y, double z, double dirX, double dirY, double dirZ) {
         double length = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
         if (!(length > 1e-6)) {
             dirX = 0;
@@ -72,11 +78,25 @@ final class ItemManager {
             dirZ = 0;
             length = 1;
         }
-        DroppedItem item = add(block, x, y, z, THROW_PICKUP_DELAY);
+        DroppedItem item = add(block, count, x, y, z, THROW_PICKUP_DELAY);
         item.velocity.set(dirX / length * THROW_SPEED, dirY / length * THROW_SPEED + 1.5, dirZ / length * THROW_SPEED);
     }
 
-    private DroppedItem add(Block block, double x, double y, double z, double pickupDelay) {
+    /** Tout l'inventaire d'un joueur mort, pile par pile, éparpillé autour de (x, y, z). */
+    void dropAll(Inventory inventory, double x, double y, double z) {
+        for (int i = 0; i < Inventory.SIZE; i++) {
+            Block block = inventory.block(i);
+            if (block != null) {
+                DroppedItem item = add(block, inventory.count(i), x, y + 1.0, z, DEATH_PICKUP_DELAY);
+                double angle = random.nextDouble() * Math.PI * 2;
+                double speed = random.nextDouble() * DEATH_SPREAD;
+                item.velocity.set(Math.cos(angle) * speed, 3 + random.nextDouble() * 2, Math.sin(angle) * speed);
+            }
+        }
+        inventory.clear();
+    }
+
+    private DroppedItem add(Block block, int count, double x, double y, double z, double pickupDelay) {
         if (items.size() >= MAX_ITEMS) {
             // Disparition de l'objet le plus ancien
             Iterator<Entry> oldest = items.values().iterator();
@@ -85,9 +105,9 @@ final class ItemManager {
             broadcast.accept(new Message.ItemRemoved(id));
         }
         world.ensureAround(x, z);
-        DroppedItem item = new DroppedItem(nextId++, block, x, y, z, pickupDelay);
+        DroppedItem item = new DroppedItem(nextId++, block, count, x, y, z, pickupDelay);
         items.put(item.id, new Entry(item));
-        broadcast.accept(new Message.ItemSpawned(item.id, block.id(), x, y, z));
+        broadcast.accept(new Message.ItemSpawned(item.id, block.id(), count, x, y, z));
         return item;
     }
 
@@ -95,12 +115,13 @@ final class ItemManager {
     void sendAllTo(Session session) {
         for (Entry entry : items.values()) {
             DroppedItem item = entry.item;
-            session.connection.send(new Message.ItemSpawned(item.id, item.block.id(),
+            session.connection.send(new Message.ItemSpawned(item.id, item.block.id(), item.count,
                     item.position.x, item.position.y, item.position.z));
         }
     }
 
     void tick(List<Session> sessions, double dt) {
+        List<Rest> rests = new ArrayList<>();
         Iterator<Entry> it = items.values().iterator();
         while (it.hasNext()) {
             Entry entry = it.next();
@@ -116,9 +137,12 @@ final class ItemManager {
             if (item.canBePickedUp()) {
                 Session collector = collector(item, sessions);
                 if (collector != null) {
-                    collector.inventory.add(item.block);
+                    int taken = collector.inventory.add(item.block, item.count);
                     it.remove();
-                    broadcast.accept(new Message.ItemCollected(item.id, collector.id, item.block.id()));
+                    broadcast.accept(new Message.ItemCollected(item.id, collector.id, item.block.id(), taken));
+                    if (taken < item.count) {
+                        rests.add(new Rest(item, item.count - taken));
+                    }
                     continue;
                 }
             }
@@ -126,6 +150,11 @@ final class ItemManager {
                 entry.sent.set(item.position);
                 broadcast.accept(new Message.ItemMoved(item.id, item.position.x, item.position.y, item.position.z));
             }
+        }
+        for (Rest rest : rests) {
+            DroppedItem old = rest.item();
+            DroppedItem item = add(old.block, rest.count(), old.position.x, old.position.y, old.position.z, 0);
+            item.velocity.set(old.velocity);
         }
     }
 

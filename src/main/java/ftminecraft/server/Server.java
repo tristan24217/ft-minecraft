@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.LockSupport;
 
 import ftminecraft.client.DayCycle;
+import ftminecraft.entity.Inventory;
 import ftminecraft.entity.Player;
 import ftminecraft.entity.PlayerSave;
 import ftminecraft.net.Connection;
@@ -256,8 +257,10 @@ public final class Server {
                 session.connection.send(new Message.PlayerHealth(session.health, 0, 0, 0));
             }
         } else if (message instanceof Message.TossItem toss) {
-            if ((toss.block() & 0xFF) < Block.count() && toss.block() != Block.AIR.id()) {
-                items.toss(Block.byId(toss.block()), toss.x(), toss.y(), toss.z(), toss.dx(), toss.dy(), toss.dz());
+            if ((toss.block() & 0xFF) < Block.count() && toss.block() != Block.AIR.id()
+                    && toss.count() >= 1 && toss.count() <= Inventory.MAX_STACK) {
+                items.toss(Block.byId(toss.block()), toss.count(), toss.x(), toss.y(), toss.z(),
+                        toss.dx(), toss.dy(), toss.dz());
             }
         } else if (message instanceof Message.TimeSpeed speed) {
             session.fastTime = speed.fast();
@@ -323,9 +326,10 @@ public final class Server {
         if (victim.announced) {
             broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.HURT), victim);
         }
-        if (victim.health == 0) {
-            // Le joueur garde ses items quand il meurt
-            victim.dead = true;
+        if (victim.health == 0) {victim.dead = true;
+            if (victim.state != null) {
+                items.dropAll(victim.inventory, victim.state.x(), victim.state.y(), victim.state.z());
+            }
             if (victim.announced) {
                 victim.announced = false;
                 broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.DIED), victim);

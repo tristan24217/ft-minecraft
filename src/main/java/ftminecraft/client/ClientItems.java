@@ -41,8 +41,8 @@ public final class ClientItems {
     private final List<DroppedItem> visible = new ArrayList<>();
     private final Vector3d chest = new Vector3d();
 
-    public void spawned(int id, Block block, double x, double y, double z) {
-        entries.put(id, new Entry(new DroppedItem(id, block, x, y, z, 0)));
+    public void spawned(int id, Block block, int count, double x, double y, double z) {
+        entries.put(id, new Entry(new DroppedItem(id, block, count, x, y, z, 0)));
     }
 
     public void moved(int id, double x, double y, double z) {

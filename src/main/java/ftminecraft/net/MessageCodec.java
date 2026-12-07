@@ -15,7 +15,7 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 8;
+    public static final int PROTOCOL_VERSION = 9;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
     private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8, ATTACK_MOB = 9, RESPAWN = 10, SWING = 11;
@@ -57,6 +57,7 @@ public final class MessageCodec {
             } else if (message instanceof Message.TossItem m) {
                 out.writeByte(TOSS_ITEM);
                 out.writeByte(m.block());
+                out.writeInt(m.count());
                 out.writeDouble(m.x());
                 out.writeDouble(m.y());
                 out.writeDouble(m.z());
@@ -151,6 +152,7 @@ public final class MessageCodec {
                 out.writeByte(ITEM_SPAWNED);
                 out.writeInt(m.id());
                 out.writeByte(m.block());
+                out.writeInt(m.count());
                 out.writeDouble(m.x());
                 out.writeDouble(m.y());
                 out.writeDouble(m.z());
@@ -168,6 +170,7 @@ public final class MessageCodec {
                 out.writeInt(m.id());
                 out.writeInt(m.playerId());
                 out.writeByte(m.block());
+                out.writeInt(m.count());
             } else if (message instanceof Message.PlayerHealth m) {
                 out.writeByte(PLAYER_HEALTH);
                 out.writeInt(m.health());
@@ -213,7 +216,7 @@ public final class MessageCodec {
             case PLAYER_SNAPSHOT -> message = new Message.PlayerSnapshot(readState(in), readBytes(in));
             case SET_BLOCK -> message = new Message.SetBlock(in.readInt(), in.readInt(), in.readInt(), in.readByte());
             case TIME_SPEED -> message = new Message.TimeSpeed(in.readBoolean());
-            case TOSS_ITEM -> message = new Message.TossItem(in.readByte(), in.readDouble(), in.readDouble(),
+            case TOSS_ITEM -> message = new Message.TossItem(in.readByte(), in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat(), in.readFloat());
             case ATTACK_MOB -> message = new Message.AttackMob(in.readInt());
             case RESPAWN -> message = new Message.Respawn();
@@ -250,12 +253,13 @@ public final class MessageCodec {
             case PLAYER_UPDATE -> message = new Message.PlayerUpdate(in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble(), in.readFloat(), in.readFloat());
             case PLAYER_LEFT -> message = new Message.PlayerLeft(in.readInt());
-            case ITEM_SPAWNED -> message = new Message.ItemSpawned(in.readInt(), in.readByte(), in.readDouble(),
+            case ITEM_SPAWNED -> message = new Message.ItemSpawned(in.readInt(), in.readByte(), in.readInt(), in.readDouble(),
                     in.readDouble(), in.readDouble());
             case ITEM_MOVED -> message = new Message.ItemMoved(in.readInt(), in.readDouble(), in.readDouble(),
                     in.readDouble());
             case ITEM_REMOVED -> message = new Message.ItemRemoved(in.readInt());
-            case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte());
+            case ITEM_COLLECTED -> message = new Message.ItemCollected(in.readInt(), in.readInt(), in.readByte(),
+                    in.readInt());
             case CHAT -> message = new Message.Chat(in.readUTF(), in.readUTF());
             case MOB_SPAWNED -> message = new Message.MobSpawned(in.readInt(), in.readByte(), in.readDouble(),
                     in.readDouble(), in.readDouble(), in.readFloat(), in.readFloat());

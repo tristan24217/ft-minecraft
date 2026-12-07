@@ -26,6 +26,8 @@ public final class ItemRenderer {
     private static final float PLANT_SCALE = 0.4f;
     private static final float HOVER = 0.1f;        // hauteur de flottement au-dessus du sol
     private static final float BOB = 0.05f;
+    private static final float[][] STACK_OFFSETS = {
+            {0, 0, 0}, {0.45f, 0.2f, 0.3f}, {-0.4f, 0.35f, -0.25f}, {0.2f, 0.55f, -0.45f}, {-0.3f, 0.15f, 0.45f}};
     private static final float SPIN_SPEED = 1.6f;
 
     private static final int FLOATS_PER_VERTEX = 7;
@@ -127,13 +129,18 @@ public final class ItemRenderer {
             float scale = item.block.plant ? PLANT_SCALE : CUBE_SCALE;
             float lift = scale * 0.5f + HOVER + BOB * (float) Math.sin(age * 2.5f);
 
-            transform.set(viewProjection)
-                    .translate(x, y + lift, z)
-                    .rotateY(age * SPIN_SPEED)
-                    .scale(scale);
-            shader.setMat4("uTransform", transform);
             int id = item.block.ordinal();
-            glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
+            int copies = item.count >= 49 ? 5 : item.count >= 33 ? 4 : item.count >= 17 ? 3 : item.count >= 2 ? 2 : 1;
+            for (int i = 0; i < copies; i++) {
+                float[] offset = STACK_OFFSETS[i];
+                transform.set(viewProjection)
+                        .translate(x, y + lift, z)
+                        .rotateY(age * SPIN_SPEED)
+                        .scale(scale)
+                        .translate(offset[0], offset[1], offset[2]);
+                shader.setMat4("uTransform", transform);
+                glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
+            }
         }
         glBindVertexArray(0);
     }
