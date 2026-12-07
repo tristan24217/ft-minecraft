@@ -70,6 +70,7 @@ Serveur dédié : `say message` dans son terminal parle à tous les joueurs, `st
 | Clic droit | Poser le bloc en main |
 | 1 à 9, molette | Choisir le bloc en main |
 | A (Q en QWERTY) | Jeter le bloc en main |
+| E | Inventaire : clic gauche prend ou pose une pile, clic droit en prend la moitié ou pose un bloc, Maj + clic l'envoie entre le sac et la barre rapide, 1 à 9 l'échange avec la barre rapide |
 | Entrée | Chat |
 | T maintenu | Accélérer le temps |
 | Flèches | Regarder (secours si la souris ne marche pas) |

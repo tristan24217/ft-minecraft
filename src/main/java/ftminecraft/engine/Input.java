@@ -99,6 +99,23 @@ public final class Input {
     public float mouseDeltaY() { return captured ? (float) deltaY : 0f; }
 
     public boolean isCaptured() { return captured; }
+    public double cursorX() { return cursor()[0]; }
+    public double cursorY() { return cursor()[1]; }
+
+    private double[] cursor() {
+        double[] x = new double[1];
+        double[] y = new double[1];
+        int[] windowWidth = new int[1];
+        int[] windowHeight = new int[1];
+        int[] imageWidth = new int[1];
+        int[] imageHeight = new int[1];
+        glfwGetCursorPos(window, x, y);
+        glfwGetWindowSize(window, windowWidth, windowHeight);
+        glfwGetFramebufferSize(window, imageWidth, imageHeight);
+        double scaleX = windowWidth[0] > 0 ? imageWidth[0] / (double) windowWidth[0] : 1;
+        double scaleY = windowHeight[0] > 0 ? imageHeight[0] / (double) windowHeight[0] : 1;
+        return new double[] {x[0] * scaleX, y[0] * scaleY};
+    }
 
     /** Passe en mode texte. */
     public void setTextMode(boolean enabled) {

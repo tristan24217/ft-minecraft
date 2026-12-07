@@ -156,6 +156,7 @@ public final class Game {
     private PlayerSounds playerSounds; // Nos sons
     private EntitySounds entitySounds; // Ceux des autres
     private MusicPlayer music;
+    private InventoryScreen inventoryScreen;
     private final Acoustics acoustics = new Acoustics();
     private final Matrix4f viewRotation = new Matrix4f();
     private final Vector3f lightInView = new Vector3f();
@@ -240,6 +241,7 @@ public final class Game {
         itemRenderer = new ItemRenderer();
         playerRenderer = new PlayerRenderer();
         hud = new Hud(text, itemRenderer, worldRenderer);
+        inventoryScreen = new InventoryScreen(text, itemRenderer, worldRenderer);
         sound = new SoundSystem();
         playerSounds = new PlayerSounds(sound);
         entitySounds = new EntitySounds(sound);
@@ -285,7 +287,7 @@ public final class Game {
 
         System.out.println("[ft_minecraft] Commandes : ZQSD déplacer | Espace sauter/nager | Ctrl sprint"
                 + " | clic gauche casser | clic droit poser | 1 à 9 ou molette = choisir le bloc en main"
-                + " | A (Q en QWERTY) jeter le bloc en main | T maintenu = accélérer le temps | O ombres | K occlusion ambiante"
+                + " | A (Q en QWERTY) jeter le bloc en main | E inventaire | T maintenu = accélérer le temps | O ombres | K occlusion ambiante"
                 + " | F vol (Espace/Maj monter/descendre) | B turbo x10 en vol (test)"
                 + " | N traverser les blocs en vol (test) | G = aller au biome suivant (test)"
                 + " | premier clic = capturer la souris | flèches = regarder"
@@ -429,6 +431,7 @@ public final class Game {
                     dead = true;
                     System.out.println("[ft_minecraft] Vous êtes mort");
                     chat.close(input);
+                    closeInventory();
                     input.setCaptured(false);
                 }
             } else if (message instanceof Message.Chat line) {
@@ -597,14 +600,28 @@ public final class Game {
         } else if (input.wasPressed(GLFW_KEY_ENTER) || input.wasPressed(GLFW_KEY_KP_ENTER)) {
             chat.open(input);
         }
-        if (input.wasPressed(GLFW_KEY_ESCAPE)) {
+        boolean menu = inventoryScreen.isOpen();
+        if (menu) {
+            if (inventoryScreen.update(input, inventory, window.width(), window.height())) {
+                inventoryChanged = true;
+            }
+            if (input.wasPressed(GLFW_KEY_E) || input.wasPressed(GLFW_KEY_ESCAPE)) {
+                closeInventory();
+                input.setCaptured(true);
+            }
+        } else if (!chat.isOpen() && input.wasPressed(GLFW_KEY_E)) {
+            inventoryScreen.open();
+            input.setCaptured(false);
+            menu = true;
+        }
+        if (input.wasPressed(GLFW_KEY_ESCAPE) && !menu) {
             if (input.isCaptured()) {
                 input.setCaptured(false);
             } else {
                 window.requestClose();
             }
         }
-        if (input.leftClicked() && !input.isCaptured() && !chat.isOpen()) {
+        if (input.leftClicked() && !input.isCaptured() && !chat.isOpen() && !menu) {
             input.setCaptured(true);
             ignoreClick = true;
         }
@@ -625,18 +642,18 @@ public final class Game {
         if (input.wasPressed(GLFW_KEY_F2)) {
             screenshotRequested = true;
         }
-        if (input.wasPressed(GLFW_KEY_G)) {
+        if (input.wasPressed(GLFW_KEY_G) && !menu) {
             Biome[] biomes = Biome.values();
             teleportToBiome(biomes[nextBiome]);
             nextBiome = (nextBiome + 1) % biomes.length;
         }
         // Changement du bloc en main : rangée de chiffres du clavier ou molette.
-        for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
+        for (int i = 0; i < Inventory.HOTBAR_SIZE && !menu; i++) {
             if (input.wasPressed(GLFW_KEY_1 + i)) {
                 inventory.select(i);
             }
         }
-        if (input.scrollSteps() != 0) {
+        if (input.scrollSteps() != 0 && !menu) {
             inventory.select(inventory.selectedSlot() - input.scrollSteps());
         }
 
@@ -681,6 +698,14 @@ public final class Game {
         controls.descend = input.isDown(GLFW_KEY_LEFT_SHIFT);
         controls.sprint = input.isDown(GLFW_KEY_LEFT_CONTROL);
         controls.boost = input.isDown(GLFW_KEY_B);
+        if (menu) {
+            controls.forward = 0;
+            controls.right = 0;
+            controls.jump = false;
+            controls.descend = false;
+            controls.sprint = false;
+            controls.boost = false;
+        }
         double previousVelocityY = player.velocity.y;
         player.update(world, controls, dt);
         hand.update(dt, Math.hypot(player.velocity.x, player.velocity.z), player.isOnGround());
@@ -700,7 +725,7 @@ public final class Game {
         interact(dt);
 
         // Jet du bloc tenu.
-        if (input.wasPressed(GLFW_KEY_Q)) {
+        if (input.wasPressed(GLFW_KEY_Q) && !menu) {
             tossHeldBlock();
         }
         updateOthers(dt);
@@ -771,9 +796,26 @@ public final class Game {
             return;
         }
         inventoryChanged = true;
+        toss(held);
+    }
+
+    /** Lance un bloc devant soi. */
+    private void toss(Block block) {
         camera.direction(lookDirection);
-        connection.send(new Message.TossItem(held.id(), camera.position.x, camera.position.y - 0.3, camera.position.z,
+        connection.send(new Message.TossItem(block.id(), camera.position.x, camera.position.y - 0.3, camera.position.z,
                 (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
+    }
+
+    /** Ferme l'écran d'inventaire. */
+    private void closeInventory() {
+        if (!inventoryScreen.isOpen()) {
+            return;
+        }
+        int left = inventoryScreen.close(inventory);
+        for (int i = 0; i < left; i++) {
+            toss(inventoryScreen.carried());
+        }
+        inventoryChanged = true;
     }
 
     /** Vise le bloc au centre de l'écran, puis casse ou pose. */
@@ -994,6 +1036,9 @@ public final class Game {
             drawNameTags(aspect);
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, health, window.width(), window.height(), glfwGetTime());
+        }
+        if (inventoryScreen.isOpen() && playing) {
+            inventoryScreen.draw(inventory, input, window.width(), window.height());
         }
         if (hurtFlash > 0 && playing) {
             drawHurtFlash();
@@ -1268,6 +1313,9 @@ public final class Game {
     public void shutdown() {
         try {
             if (streamer != null) streamer.shutdown(); // d'abord les threads, ensuite les ressources GPU
+            if (inventoryScreen != null && inventoryScreen.isOpen()) {
+                inventoryScreen.close(inventory); // la pile tenue par la souris rentre avant la sauvegarde
+            }
             if (connection != null && edits != null && connection.isOpen()) {
                 sendSnapshot(); // Le serveur sauvegarde le joueur
                 connection.send(new Message.Bye());

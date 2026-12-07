@@ -32,14 +32,19 @@ public final class Inventory {
     public Block block(int slot) { return counts[slot] > 0 ? blocks[slot] : null; }
     public int count(int slot) { return counts[slot]; }
 
-    /** Bloc en main, ou null si l'emplacement est vide. */
+    /** Remplace le contenu d'un emplacement */
+    public void set(int slot, Block block, int count) {
+        boolean empty = block == null || count <= 0;
+        blocks[slot] = empty ? null : block;
+        counts[slot] = empty ? 0 : Math.min(count, MAX_STACK);
+    }
+
+    /** Renvoie le bloc en main. */
     public Block held() {
         return block(selected);
     }
 
-    /**
-     * Rangement d'un bloc.
-     */
+    /** Rangement d'un bloc. */
     public boolean add(Block block) {
         for (int i = 0; i < SIZE; i++) {
             if (counts[i] > 0 && counts[i] < MAX_STACK && blocks[i] == block) {
