@@ -1,12 +1,12 @@
 target/
 screenshots/
 saves/
+*.log
 .idea/
 .vscode/
 *.iml
-*.log
-*.zip
-# Fichiers intermédiaires de LaTeX (docs/)
+
+# Fichiers intermédiaires de LaTeX
 *.aux
 *.toc
 *.out

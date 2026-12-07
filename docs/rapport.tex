@@ -3,6 +3,7 @@
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[french]{babel}
+\frenchsetup{StandardItemLabels=true}
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage[a4paper,margin=2.5cm]{geometry}
@@ -23,6 +24,15 @@
 
 \graphicspath{{images/}}
 \setlist{itemsep=2pt,topsep=4pt}
+\setlist[itemize]{label=\textbullet}
+% Moins de pages qui ne contiennent que des figures.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+% Un tiret bas plus court que celui de la police : ft_minecraft.
+\newcommand{\us}{\kern0.04em\rule[-0.15ex]{0.33em}{0.09ex}\kern0.04em}
+\newcommand{\ftmc}{ft\us minecraft}
 \captionsetup{font=small,labelfont=bf}
 \captionsetup[sub]{font=small}
 
@@ -46,9 +56,9 @@
   \centering
   {\large Projet personnel\par}
   \vspace{0.4cm}
-  {\small Inspiré du sujet « ft\_minecraft » de l'école 42\par}
+  {\small Inspiré du sujet ``\ftmc{}'' de l'école 42\par}
   \vspace{1.6cm}
-  {\Huge\bfseries ft\_minecraft\par}
+  {\Huge\bfseries \ftmc{}\par}
   \vspace{0.5cm}
   {\Large Un monde en voxels écrit en Java,\\avec un rendu OpenGL fait main\par}
   \vspace{1.2cm}
@@ -57,16 +67,16 @@
 
   {\Large Tristan REIG\par}
   \vspace{0.3cm}
-  {\normalsize Novembre -- décembre 2026\par}
+  {\normalsize Novembre et décembre 2026\par}
   \vfill
-  {\small Code source : \url{https://github.com/tristan-reig/ft-minecraft}\par}
+  {\small Code source : \url{https://github.com/tristan24217/ft-minecraft}\par}
 \end{titlepage}
 
 % ---------------------------------------------------------------- Résumés
 \chapter*{Résumé}
 \addcontentsline{toc}{chapter}{Résumé}
 
-Ce rapport présente ft\_minecraft, un jeu de type Minecraft écrit en Java, sans moteur de jeu :
+Ce rapport présente \ftmc{}, un jeu de type Minecraft écrit en Java, sans moteur de jeu :
 seule la bibliothèque LWJGL donne accès à la fenêtre, à OpenGL et au son, et tout le reste est fait
 main. Le monde est infini et généré à la volée à partir d'une graine : huit biomes aux frontières
 douces, des rivières, des lacs, des grottes en tunnels, des filons de minerais et des arbres tous
@@ -78,8 +88,8 @@ sauvegardées. Des zombies sortent la nuit, poursuivent les joueurs et brûlent 
 joue seul ou à plusieurs en réseau local, avec un serveur qui fait autorité, et le son est
 spatialisé en 3D, avec de l'écho dans les grottes et des sons étouffés sous l'eau.
 
-Le projet compte environ 12\,200 lignes de Java et 450 lignes de shaders GLSL, écrites en un peu
-plus de trois semaines par petites étapes testées une à une. Le rapport décrit l'architecture,
+Le projet compte environ 9\,700 lignes de code Java et 340 lignes de shaders GLSL, écrites en un
+mois environ, pour une centaine d'heures, par petites étapes testées une à une. Le rapport décrit l'architecture,
 les techniques employées à chaque étape, et les bugs les plus instructifs rencontrés en route.
 
 \medskip
@@ -89,7 +99,7 @@ multijoueur, OpenAL, Java, LWJGL.
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
 
-This report presents ft\_minecraft, a Minecraft-like game written in Java without any game engine:
+This report presents \ftmc{}, a Minecraft-like game written in Java without any game engine:
 the LWJGL library only provides access to the window, OpenGL and sound, and everything else is
 hand-written. The world is infinite and generated on the fly from a seed: eight biomes with smooth
 borders, rivers, lakes, worm-like caves, ore veins and trees that are all different. Rendering adds
@@ -100,8 +110,8 @@ night, chase players and burn in the sun. The game can be played alone or with o
 network, with an authoritative server, and sound is spatialised in 3D, with echo in caves and
 muffled sounds under water.
 
-The project consists of about 12,200 lines of Java and 450 lines of GLSL shaders, written in a little
-over three weeks in small, individually tested steps. The report describes the architecture, the
+The project consists of about 9,700 lines of Java code and 340 lines of GLSL shaders, written over
+about a month, for roughly a hundred hours of work, in small, individually tested steps. The report describes the architecture, the
 techniques used at each step, and the most instructive bugs met along the way.
 
 \medskip
@@ -121,7 +131,7 @@ techniques intéressants : afficher des millions de cubes à une vitesse fluide,
 crédible et sans fin, simuler un joueur dans une grille de blocs, ou partager tout cela entre
 plusieurs joueurs en réseau.
 
-L'école 42 propose un sujet, « ft\_minecraft », qui demande de reproduire ces fonctionnalités dans un
+L'école 42 propose un sujet, ``\ftmc{}'', qui demande de reproduire ces fonctionnalités dans un
 langage et avec une bibliothèque graphique libres, sans moteur de jeu. Ce projet n'a pas été rendu
 à l'école : c'est un projet personnel, qui reprend le sujet comme fil conducteur et s'en écarte
 quand c'était plus amusant.
@@ -150,7 +160,8 @@ Le sujet fixe un cahier des charges assez large, que l'on peut résumer ainsi :
 Le résultat est un jeu complet, qui tourne sous Linux, Windows et macOS à partir d'un même fichier
 \code{.jar}. En quelques chiffres :
 \begin{itemize}
-  \item 68 classes Java (environ 12\,200 lignes) et 19 shaders GLSL (environ 450 lignes) ;
+  \item 68 classes Java (environ 9\,700 lignes de code, sans compter les commentaires ni les lignes
+        vides) et 19 shaders GLSL (environ 340 lignes) ;
   \item 62 commits, du 14 novembre au 7 décembre 2026 ;
   \item 37 types de blocs, dont les textures sont dessinées par le code, pixel par pixel ;
   \item 8 biomes, des grottes, des rivières, des lacs et des arbres procéduraux ;
@@ -233,7 +244,7 @@ graphique et de la souris comme n'importe quel jeu Windows (section~\ref{sec:bug
 fichier \code{.jar} contient les bibliothèques natives de Linux, Windows et macOS.
 
 \paragraph{Gestion de version.} Le code est versionné avec git, avec un commit par sous-étape
-validée et des messages au format « conventional commits » (\code{feat:}, \code{fix:},
+validée et des messages au format ``conventional commits'' (\code{feat:}, \code{fix:},
 \code{refactor:}\dots).
 
 \paragraph{Tests.} Le projet n'a pas de suite de tests unitaires ; chaque étape a été vérifiée par
@@ -242,7 +253,7 @@ des tests ciblés, adaptés à ce qu'elle apportait :
   \item des programmes de test sans fenêtre, qui génèrent du terrain, simulent la physique ou
         mesurent le résultat d'un algorithme (par exemple le nombre de piles d'objets qui restent
         après avoir cassé cinq blocs) ;
-  \item des « robots » qui se connectent au vrai serveur en TCP, pour tester le multijoueur, les
+  \item des ``robots'' qui se connectent au vrai serveur en TCP, pour tester le multijoueur, les
         objets et les combats sans lancer plusieurs jeux ;
   \item des parties lancées sur un écran virtuel (Xvfb), pilotées par des clics et des touches
         simulés, avec des captures d'écran ;
@@ -260,11 +271,11 @@ des cœurs illisibles sur un fond sombre, un bruit d'eau trop présent, un trou 
 ne pouvait pas ressortir. Les choix de conception, en particulier ceux qui s'écartent du sujet
 (section~\ref{sec:ecarts}), ont été faits à chaque étape.
 
-\section{Durée}
+\section{Estimation du temps passé}
 
-Le projet s'est étalé sur un peu plus de trois semaines, du 14 novembre au 7 décembre 2026. Le
-socle, le terrain et la végétation ont été écrits en deux jours, le reste à un rythme plus régulier,
-entrecoupé de quelques pauses de deux ou trois jours.
+Le projet s'est étalé sur un mois environ, du 14 novembre au 7 décembre 2026, pour un total que nous
+estimons à une centaine d'heures. Le socle, le terrain et la végétation ont été écrits en deux jours,
+le reste à un rythme plus régulier, entrecoupé de quelques pauses de deux ou trois jours.
 
 % ================================================================ Architecture
 \chapter{Architecture}
@@ -401,12 +412,12 @@ des flottants.
     \toprule
     Bits & Contenu & Valeurs \\
     \midrule
-    0--4   & x dans le chunk & 0 à 16 \\
-    5--13  & y & 0 à 256 \\
-    14--18 & z dans le chunk & 0 à 16 \\
-    19--21 & face & 6 faces, et 2 diagonales pour les plantes \\
-    22--23 & coin du quad & donne les coordonnées de texture \\
-    24--30 & couche de texture & 128 au plus \\
+    0 à 4  & x dans le chunk & 0 à 16 \\
+    5 à 13 & y & 0 à 256 \\
+    14 à 18 & z dans le chunk & 0 à 16 \\
+    19 à 21 & face & 6 faces, et 2 diagonales pour les plantes \\
+    22 à 23 & coin du quad & donne les coordonnées de texture \\
+    24 à 30 & couche de texture & 128 au plus \\
     31     & sommet abaissé & surface de l'eau, 2/16 de bloc plus bas \\
     \bottomrule
   \end{tabular}
@@ -561,7 +572,7 @@ au relief. Dans les biomes froids, la surface de l'eau gèle.
 
 \section{Grottes et minerais}
 
-Les \textbf{grottes} sont creusées « en vers » : un point avance pas à pas en changeant doucement de
+Les \textbf{grottes} sont creusées ``en vers'' : un point avance pas à pas en changeant doucement de
 direction, et l'on vide une boule de rayon variable (jusqu'à 4,2 blocs) autour de lui à chaque pas.
 Le résultat est un réseau de tunnels sinueux de 56 à 100 blocs de long. Près de la moitié des
 réseaux partent de la surface et plongent : ce sont les entrées visibles depuis l'extérieur. Une
@@ -753,21 +764,7 @@ dans une demi-sphère d'un bloc de rayon posée sur cette surface. Plus il y en 
 d'autres surfaces, plus le pixel est dans un recoin. Le résultat est flouté, puis multiplié avec
 l'image.
 
-\section{Eau, brouillard et nuages}
-
-L'\textbf{eau} est dessinée dans une seconde passe, transparente (opacité de 72~\%), après tout ce
-qui est opaque, et sa surface est abaissée de 2/16 de bloc comme dans Minecraft. Sous l'eau, le
-brouillard devient bleu et ne laisse voir qu'à quelques blocs.
-
-Le \textbf{brouillard} masque la limite du monde chargé : les chunks lointains se fondent dans la
-couleur du ciel au lieu d'apparaître brutalement.
-
-Les \textbf{nuages} sont des pavés blancs de 12 blocs de côté et 4 blocs d'épaisseur, à 192 blocs
-d'altitude, que le vent fait dériver lentement. Ils sont dessinés en deux passes : la profondeur
-d'abord, puis la couleur sur la seule surface la plus proche. Sans cela, là où deux faces de nuage
-se superposent à l'écran, la transparence s'additionnerait et ferait des taches plus opaques.
-
-\begin{figure}[htbp]
+\begin{figure}[H]
   \centering
   \begin{subfigure}{0.49\textwidth}
     \includegraphics[width=\textwidth]{nuit_nuages.jpg}
@@ -789,6 +786,21 @@ se superposent à l'écran, la transparence s'additionnerait et ferait des tache
   \caption{Quelques ambiances.}
   \label{fig:ambiances}
 \end{figure}
+
+\section{Eau, brouillard et nuages}
+
+L'\textbf{eau} est dessinée dans une seconde passe, transparente (opacité de 72~\%), après tout ce
+qui est opaque, et sa surface est abaissée de 2/16 de bloc comme dans Minecraft. Sous l'eau, le
+brouillard devient bleu et ne laisse voir qu'à quelques blocs.
+
+Le \textbf{brouillard} masque la limite du monde chargé : les chunks lointains se fondent dans la
+couleur du ciel au lieu d'apparaître brutalement.
+
+Les \textbf{nuages} sont des pavés blancs de 12 blocs de côté et 4 blocs d'épaisseur, à 192 blocs
+d'altitude, que le vent fait dériver lentement. Ils sont dessinés en deux passes : la profondeur
+d'abord, puis la couleur sur la seule surface la plus proche. Sans cela, là où deux faces de nuage
+se superposent à l'écran, la transparence s'additionnerait et ferait des taches plus opaques.
+
 
 % ================================================================ Interface
 \chapter{L'interface}
@@ -856,7 +868,7 @@ Le jeu se lance de trois façons :
 \end{itemize}
 Les autres joueurs rejoignent la partie avec \code{--connect=adresse}. Pour leur faciliter la tâche,
 l'hôte affiche au démarrage ses adresses sur le réseau local, par exemple
-« \code{192.168.1.23 (Wi-Fi)} ». Le serveur accepte 8 joueurs.
+``\code{192.168.1.23 (Wi-Fi)}''. Le serveur accepte 8 joueurs.
 
 \section{Le protocole}
 
@@ -914,6 +926,20 @@ prennent feu et perdent 2 points de vie par seconde, ce qui les tue en 10 second
 son propre seuil de luminosité, tiré au hasard : ils ne s'enflamment donc pas tous au même instant,
 mais un par un, pendant le lever du jour. Ceux qui se sont abrités survivent.
 
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.37\textwidth}
+    \includegraphics[width=\textwidth]{zombies_approche.jpg}
+    \caption{Des zombies approchent, la nuit.}
+  \end{subfigure}\hspace{0.04\textwidth}
+  \begin{subfigure}{0.37\textwidth}
+    \includegraphics[width=\textwidth]{coup_recu.jpg}
+    \caption{Un coup reçu : l'écran rougit.}
+  \end{subfigure}
+  \caption{Les zombies.}
+  \label{fig:zombies}
+\end{figure}
+
 \section{Poursuite et combat}
 
 Un zombie repère un joueur à moins de 32 blocs, et ne le lâche qu'au-delà de 40 blocs : cet écart
@@ -929,25 +955,11 @@ là où le joueur est mort, et un écran propose de réapparaître.
 
 \section{Animations}
 
-Les personnages sont faits de pavés colorés (tête, corps, bras, jambes), comme dans Minecraft, avec
-un seul cube envoyé à la carte graphique : chaque morceau du corps est ce cube, déplacé, tourné et
-étiré par sa propre matrice. Les jambes et les bras balancent selon la distance parcourue, le bras
-frappe lors d'un coup, le corps rougit quand il est touché, bascule sur le côté quand il meurt, et des
-flammes l'entourent quand il brûle.
+Les personnages sont faits de pavés colorés (tête, corps, bras, jambes), comme dans Minecraft : un
+seul cube est envoyé à la carte graphique, et chaque morceau du corps est ce cube, déplacé, tourné
+et étiré. Les jambes balancent quand ils marchent, le bras frappe lors d'un coup, le corps rougit
+quand il est touché, bascule quand il meurt, et des flammes l'entourent quand il brûle.
 
-\begin{figure}[htbp]
-  \centering
-  \begin{subfigure}{0.49\textwidth}
-    \includegraphics[width=\textwidth]{zombies_approche.jpg}
-    \caption{Des zombies approchent, la nuit.}
-  \end{subfigure}\hfill
-  \begin{subfigure}{0.49\textwidth}
-    \includegraphics[width=\textwidth]{coup_recu.jpg}
-    \caption{Un coup reçu : l'écran rougit.}
-  \end{subfigure}
-  \caption{Les zombies.}
-  \label{fig:zombies}
-\end{figure}
 
 % ================================================================ Son
 \chapter{Le son}
@@ -1024,7 +1036,7 @@ l'ordre où ils sont apparus.
 \label{sec:bug-wsl}
 
 Sous WSL, la fenêtre du jeu passe par WSLg, une couche qui affiche les programmes Linux sous Windows.
-La souris y était peu fiable en mode « capturé » (celui des jeux à la première personne), et la carte
+La souris y était peu fiable en mode ``capturé'' (celui des jeux à la première personne), et la carte
 graphique n'était pas toujours celle de l'ordinateur. Plutôt que de lutter contre cette couche, le
 jeu est compilé dans WSL puis lancé avec le Java de Windows, par un script, \code{run-windows.sh}. Le
 même \code{.jar} sert pour les deux systèmes. C'est ce choix qui a rendu le jeu multiplateforme dès
@@ -1049,7 +1061,7 @@ Pendant l'étape du multijoueur, un client se déconnectait juste après s'être
 explication. Le message d'accueil (\code{Welcome}) était encodé sans ses derniers champs : le
 client lisait au-delà de la fin du message, et l'erreur de lecture était avalée en silence. Deux
 corrections : compléter l'encodage, et surtout transformer toute lecture au-delà de la fin d'un
-message en une erreur claire, du type « message de type 20 trop court (13 octets) ». Le bug suivant
+message en une erreur claire, du type ``message de type 20 trop court (13 octets)''. Le bug suivant
 de ce genre aurait été trouvé en quelques secondes.
 
 \section{Les zombies encore là à midi}
@@ -1180,6 +1192,9 @@ déterministe a évité d'envoyer le terrain sur le réseau et de le sauvegarder
 
 \section{Perspectives}
 
+Une seconde partie du projet est prévue en 2027. Elle ajoutera le plus possible d'objets et de
+mécaniques de jeu, ainsi que tous les bonus du sujet. Les pistes suivantes en feront partie.
+
 \paragraph{La lumière des blocs.} Une propagation de la lumière bloc par bloc, comme dans Minecraft,
 permettrait des torches et des grottes vraiment sombres, ce qui donnerait tout son sens aux zombies
 souterrains.
@@ -1198,7 +1213,7 @@ chunks lointains permettraient d'aller bien au-delà de 260 blocs de distance de
 
 Ce projet avait pour but de reproduire, sans moteur de jeu, l'essentiel de ce qui fait Minecraft : un
 monde infini à explorer, que l'on peut transformer, partager avec d'autres joueurs et peupler de
-monstres. ft\_minecraft remplit cet objectif : le monde se génère à la volée sur huit biomes, le rendu
+monstres. \ftmc{} remplit cet objectif : le monde se génère à la volée sur huit biomes, le rendu
 tourne largement au-dessus des 25 images par seconde demandées, et le jeu se joue à plusieurs, avec du
 son en 3D.
 
@@ -1207,6 +1222,9 @@ génération procédurale, la programmation graphique avec OpenGL et ses shaders
 joueur dans une grille, la programmation concurrente, la conception d'un protocole réseau et le son
 3D. Il a surtout montré l'intérêt d'avancer par petites étapes vérifiées, et de tester chaque
 fonctionnalité en jouant : la plupart des bugs les plus intéressants ont été trouvés de cette façon.
+
+Ce n'est que la première partie du projet. Une seconde partie, en 2027, enrichira le jeu avec le plus
+possible d'objets et de mécaniques, et avec tous les bonus du sujet.
 
 % ================================================================ Annexes
 \appendix
