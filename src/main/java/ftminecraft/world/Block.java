@@ -99,6 +99,44 @@ public enum Block {
 
     /** Changement du nom de la constante vers un nom mieux lisible. */
     public String displayName() {
-        return name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return switch (this) {
+            case AIR -> "Air";
+            case GRASS -> "Bloc d'herbe";
+            case DIRT -> "Terre";
+            case STONE -> "Pierre";
+            case SAND -> "Sable";
+            case SNOW -> "Neige";
+            case SNOWY_GRASS -> "Herbe enneigée";
+            case RED_SAND -> "Sable rouge";
+            case TERRACOTTA_RED -> "Terre cuite rouge";
+            case TERRACOTTA_ORANGE -> "Terre cuite orange";
+            case TERRACOTTA_WHITE -> "Terre cuite blanche";
+            case SWAMP_GRASS -> "Herbe de marais";
+            case GRAVEL -> "Gravier";
+            case WATER -> "Eau";
+            case ICE -> "Glace";
+            case COAL_ORE -> "Minerai de charbon";
+            case IRON_ORE -> "Minerai de fer";
+            case GOLD_ORE -> "Minerai d'or";
+            case DIAMOND_ORE -> "Minerai de diamant";
+            case OAK_LOG -> "Bûche de chêne";
+            case PINE_LOG -> "Bûche de sapin";
+            case PALM_LOG -> "Bûche de palmier";
+            case OAK_LEAVES -> "Feuilles de chêne";
+            case PINE_LEAVES -> "Feuilles de sapin";
+            case SWAMP_LEAVES -> "Feuilles de marais";
+            case PALM_LEAVES -> "Feuilles de palmier";
+            case CACTUS -> "Cactus";
+            case TALL_GRASS -> "Herbes hautes";
+            case FERN -> "Fougère";
+            case FLOWER_RED -> "Fleur rouge";
+            case FLOWER_YELLOW -> "Fleur jaune";
+            case FLOWER_BLUE -> "Fleur bleue";
+            case FLOWER_WHITE -> "Fleur blanche";
+            case MUSHROOM_RED -> "Champignon rouge";
+            case MUSHROOM_BROWN -> "Champignon brun";
+            case DEAD_BUSH -> "Buisson mort";
+            case REEDS -> "Roseaux";
+        };
     }
 }
