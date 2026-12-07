@@ -21,6 +21,10 @@ public class EntitySounds {
     private static final float ZOMBIE_HURT_GAIN = 0.8f;
     private static final float ZOMBIE_DEATH_GAIN = 0.9f;
     private static final float SIZZLE_GAIN = 0.3f;
+    private static final float PUNCH_GAIN = 0.8f;
+    private static final float SWIM_GAIN = 0.4f;
+    private static final double SPLASH_GAP = 1.8;
+    private static final double CHEST = 1.0;
 
     private final SoundSystem sound;
     private final Random random = new Random();
@@ -31,16 +35,19 @@ public class EntitySounds {
 
     public void update(World world, Collection<RemotePlayer> players, Collection<RemotePlayer> mobs, double dt) {
         for (RemotePlayer other : players) {
-            footsteps(world, other);
+            footsteps(world, other, dt);
         }
         for (RemotePlayer mob : mobs) {
-            footsteps(world, mob);
+            footsteps(world, mob, dt);
             growl(mob, dt);
         }
     }
 
     /** Quelqu'un a été frappé. */
-    public void hurt(RemotePlayer who, boolean mob) {
+    public void hurt(RemotePlayer who, boolean mob, boolean punched) {
+        if (punched) {
+            play("default_punch", who, CHEST, PUNCH_GAIN);
+        }
         if (mob) {
             play("mobs_mc_zombie_hurt", who, MOUTH, ZOMBIE_HURT_GAIN);
             if (who.burning) {
@@ -78,7 +85,8 @@ public class EntitySounds {
     }
 
     /** Bruit de pas tous les STEP_LENGTH blocs. */
-    private void footsteps(World world, RemotePlayer who) {
+    private void footsteps(World world, RemotePlayer who, double dt) {
+        who.splashQuiet = Math.max(0, who.splashQuiet - dt);
         if (who.isDying() || who.walked() - who.stepMark < STEP_LENGTH) {
             return;
         }
@@ -87,7 +95,11 @@ public class EntitySounds {
         int z = (int) Math.floor(who.position.z);
         int feet = (int) Math.floor(who.position.y + 0.05);
         if (world.blockId(x, feet, z) == Block.WATER.ordinal()) {
-            return; // les clapotis durent 2 s : pour les autres, on n'en met pas
+            if (who.splashQuiet == 0) {
+                play(SoundMaterial.WATER.step, who, 0, SWIM_GAIN);
+                who.splashQuiet = SPLASH_GAP;
+            }
+            return;
         }
         Block ground = Block.byId(world.blockId(x, (int) Math.floor(who.position.y - 0.05), z));
         SoundMaterial material = ground.isSolid() ? SoundMaterial.of(ground) : null;

@@ -15,7 +15,7 @@ import ftminecraft.entity.PlayerSave;
 public final class MessageCodec {
     
     // Version du protocole envoyée avec le Hello
-    public static final int PROTOCOL_VERSION = 10;
+    public static final int PROTOCOL_VERSION = 11;
 
     // Types des messages : de 1 à 19 du client vers le serveur et à partir de 20 l'inverse.
     private static final int HELLO = 1, PLAYER_MOVE = 2, PLAYER_SNAPSHOT = 3, SET_BLOCK = 4, TIME_SPEED = 5, BYE = 6, TOSS_ITEM = 7, CHAT_SEND = 8, ATTACK_MOB = 9, RESPAWN = 10, SWING = 11;

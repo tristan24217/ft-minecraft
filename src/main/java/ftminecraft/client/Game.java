@@ -92,7 +92,8 @@ public final class Game {
     /** Options de lancement. */
     public record Options(long maxFrames, boolean screenshotAtEnd, double startX, double startY, double startZ,
                           double autoFlySpeed, long seed, float startYaw, float startPitch, boolean positionGiven,
-                          double startHour, String name, int hostPort, String connectHost, int connectPort) {}
+                          double startHour, String name, int hostPort, String connectHost, int connectPort,
+                          boolean windowed) {}
 
     private final Options options;
 
@@ -223,6 +224,11 @@ public final class Game {
 
     private void init() {
         window = new Window(TITLE, 1920, 1080);
+        if (window.isShrunk() && !options.windowed()) {
+            // Écran de 1080p ou moins : une fenêtre n'y atteindrait pas le 1080p demandé par le sujet. On
+            // démarre en plein écran, à la définition de l'écran (F11 revient en fenêtre).
+            window.toggleFullscreen();
+        }
         input = new Input(window.handle());
         logEnvironment();
 
@@ -292,7 +298,7 @@ public final class Game {
                 + " | N traverser les blocs en vol (test) | G = aller au biome suivant (test)"
                 + " | premier clic = capturer la souris | flèches = regarder"
                 + " | Entrée = chat | Échap = libérer la souris puis quitter"
-                + " | V vsync | F1 masquer l'interface | F2 capture d'écran | F3 écran de debug | F11 plein écran");
+                + " | V vsync | F1 masquer l'interface | F2 capture d'écran | F3 écran de debug | F11 plein écran | Tab liste des joueurs");
     }
 
     /**
@@ -410,8 +416,8 @@ public final class Game {
                 RemotePlayer who = event.mob() ? mobs.get(event.id()) : remotePlayers.get(event.id());
                 if (who != null) {
                     switch (event.event()) {
-                        case Message.EntityEvent.HURT -> {
-                            entitySounds.hurt(who, event.mob());
+                        case Message.EntityEvent.HURT, Message.EntityEvent.PUNCHED -> {
+                            entitySounds.hurt(who, event.mob(), event.event() == Message.EntityEvent.PUNCHED);
                             who.hurt();
                         }
                         case Message.EntityEvent.SWING -> who.swingArm();
@@ -426,7 +432,8 @@ public final class Game {
             } else if (message instanceof Message.PlayerHealth life) {
                 if (life.health() < health) {
                     hurtFlash = HURT_FLASH_TIME;
-                    sound.playLocal("player_damage", 3.0f);
+                    sound.playLocal("player_damage", 1.0f);
+                    sound.playLocal("default_punch", 0.8f);
                     player.knockback(life.knockX(), life.knockY(), life.knockZ());
                 }
                 health = life.health();
@@ -820,6 +827,36 @@ public final class Game {
                 camera.position.z, (float) lookDirection.x, (float) lookDirection.y, (float) lookDirection.z));
     }
 
+    /** Affiche la liste des joueurs connectés. */
+    private void drawPlayerList() {
+        List<String> names = new ArrayList<>();
+        names.add(options.name());
+        for (RemotePlayer other : remotePlayers.values()) {
+            names.add(other.name);
+        }
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        String title = "Joueurs connectés (" + names.size() + ")";
+
+        int width = window.width();
+        int scale = TextRenderer.autoScale(width, window.height());
+        text.begin(width, window.height(), scale);
+        float widest = text.width(title);
+        for (String name : names) {
+            widest = Math.max(widest, text.width(name));
+        }
+        float line = text.lineHeight() + scale;
+        float boxWidth = widest + 12 * scale;
+        float boxHeight = (names.size() + 1) * line + 6 * scale;
+        float top = 8 * scale;
+        text.rect((width - boxWidth) / 2, top, boxWidth, boxHeight, 0x90000000);
+        text.text(title, (width - text.width(title)) / 2, top + 3 * scale, 0xFFFFFF60, true);
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            text.text(name, (width - text.width(name)) / 2, top + 3 * scale + (i + 1) * line, 0xFFFFFFFF, true);
+        }
+        text.end();
+    }
+
     /** L'écran d'inventaire jette une pile. */
     private void tossFromScreen(Block block, int count) {
         inventoryChanged = true;
@@ -1052,6 +1089,9 @@ public final class Game {
             drawNameTags(aspect);
             overlay.drawCrosshair(window.width(), window.height());
             hud.draw(inventory, health, window.width(), window.height(), glfwGetTime());
+        }
+        if (input.isDown(GLFW_KEY_TAB) && playing && !chat.isOpen() && !inventoryScreen.isOpen()) {
+            drawPlayerList();
         }
         if (inventoryScreen.isOpen() && playing) {
             inventoryScreen.draw(inventory, input, window.width(), window.height());

@@ -17,6 +17,7 @@ public final class Window {
     private int fbHeight;
     private boolean vsync = true;
     private boolean fullscreen;
+    private boolean shrunk;
     private boolean glfwReady;
 
     // Géométrie mémorisée pour revenir du plein écran.
@@ -36,6 +37,7 @@ public final class Window {
         if (mode != null && (mode.width() <= wantedWidth || mode.height() <= wantedHeight)) {
             width = Math.max(640, (int) (mode.width() * 0.8));
             height = Math.max(360, (int) (mode.height() * 0.8));
+            shrunk = true;
         }
 
         glfwDefaultWindowHints();
@@ -84,6 +86,7 @@ public final class Window {
     public int height() { return fbHeight; }
     public boolean isMinimized() { return fbWidth == 0 || fbHeight == 0; }
     public boolean vsync() { return vsync; }
+    public boolean isShrunk() { return shrunk; }
     public boolean shouldClose() { return glfwWindowShouldClose(handle); }
     public void requestClose() { glfwSetWindowShouldClose(handle, true); }
     public void pollEvents() { glfwPollEvents(); }
@@ -118,6 +121,13 @@ public final class Window {
         }
         fullscreen = !fullscreen;
         glfwSwapInterval(vsync ? 1 : 0);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer w = stack.mallocInt(1);
+            IntBuffer h = stack.mallocInt(1);
+            glfwGetFramebufferSize(handle, w, h);
+            fbWidth = w.get(0);
+            fbHeight = h.get(0);
+        }
     }
 
     public void destroy() {

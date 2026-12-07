@@ -36,6 +36,7 @@ public final class Main {
         String connectHost = null;
         int connectPort = TcpConnection.DEFAULT_PORT;
         int serverPort = 0;
+        boolean windowed = false;
 
         for (String arg : args) {
             try {
@@ -73,6 +74,8 @@ public final class Main {
                         throw new IllegalArgumentException("adresse vide");
                     }
                     connectHost = address;
+                } else if (arg.equals("--windowed")) {
+                    windowed = true;
                 } else if (arg.startsWith("--name=")) {
                     name = arg.substring("--name=".length());
                 } else if (arg.startsWith("--seed=")) {
@@ -117,7 +120,7 @@ public final class Main {
 
         int exitCode = 0;
         Game game = new Game(new Game.Options(maxFrames, screenshotAtEnd, startX, startY, startZ, autoFlySpeed, seed,
-                startYaw, startPitch, positionGiven, startHour, name, hostPort, connectHost, connectPort));
+                startYaw, startPitch, positionGiven, startHour, name, hostPort, connectHost, connectPort, windowed));
         try {
             game.run();
         } catch (ConnectionFailedException e) {

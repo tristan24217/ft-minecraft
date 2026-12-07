@@ -324,7 +324,7 @@ public final class Server {
         victim.health = Math.max(0, victim.health - amount);
         victim.connection.send(new Message.PlayerHealth(victim.health, (float) knockX, (float) knockY, (float) knockZ));
         if (victim.announced) {
-            broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.HURT), victim);
+            broadcast(new Message.EntityEvent(victim.id, false, Message.EntityEvent.PUNCHED), victim);
         }
         if (victim.health == 0) {victim.dead = true;
             if (victim.state != null) {

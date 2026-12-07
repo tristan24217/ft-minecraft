@@ -86,7 +86,7 @@ final class MobManager {
         mob.targetId = attacker.id;
         double horizontal = Math.max(1e-6, Math.hypot(dx, dz));
         mob.body.knockback(dx / horizontal * KNOCKBACK, KNOCKBACK_UP, dz / horizontal * KNOCKBACK);
-        if (hurtMob(mob, PLAYER_DAMAGE, tick)) {
+        if (hurtMob(mob, PLAYER_DAMAGE, tick, true)) {
             mobs.remove(mob.id);
         }
     }
@@ -94,10 +94,11 @@ final class MobManager {
     /**
      * Le monstre perd des points de vie et rougit chez tout le monde.
      */
-    private boolean hurtMob(Mob mob, int amount, long tick) {
+    private boolean hurtMob(Mob mob, int amount, long tick, boolean punched) {
         mob.lastHurtTick = tick;
         mob.health -= amount;
-        broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.HURT));
+        broadcast.accept(new Message.EntityEvent(mob.id, true,
+                punched ? Message.EntityEvent.PUNCHED : Message.EntityEvent.HURT));
         if (mob.health > 0) {
             return false;
         }
@@ -156,7 +157,7 @@ final class MobManager {
                     mob.burning = true;
                     broadcast.accept(new Message.EntityEvent(mob.id, true, Message.EntityEvent.BURNING));
                 }
-                if (mob.burning && hurtMob(mob, BURN_DAMAGE, tick)) {
+                if (mob.burning && hurtMob(mob, BURN_DAMAGE, tick, false)) {
                     it.remove();
                     continue;
                 }

@@ -56,6 +56,7 @@ Serveur dédié : `say message` dans son terminal parle à tous les joueurs, `st
 | `--time=H` | Heure de départ, de 0 à 24 |
 | `--pos=X,Z` ou `--pos=X,Y,Z` | Position de départ |
 | `--look=LACET,TANGAGE` | Direction du regard au départ, en degrés |
+| `--windowed` | Rester en fenêtre : sur un écran de 1080p ou moins, le jeu démarre sinon en plein écran |
 | `--frames=N`, `--screenshot`, `--fly=V`, `--xray` | Tests : fermer après N images, capture finale, vol automatique, minerais seuls |
 
 ## Commandes
@@ -81,6 +82,7 @@ Serveur dédié : `say message` dans son terminal parle à tous les joueurs, `st
 | F2 | Capture d'écran (dossier `screenshots/`) |
 | F3 | Écran de debug |
 | F11 | Plein écran |
+| Tab (maintenu) | Liste des joueurs connectés |
 | B, N, G | Tests : turbo en vol, traverser les blocs, biome suivant |
 
 La musique joue de temps en temps, selon le biome, la nuit ou sous terre. Dans le chat : `/musique`

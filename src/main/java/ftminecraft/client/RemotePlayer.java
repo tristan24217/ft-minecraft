@@ -19,6 +19,7 @@ public final class RemotePlayer {
     public boolean burning;
     public double stepMark;
     public double growlTimer;
+    public double splashQuiet;
     
     private final Vector3d target = new Vector3d();
      private float targetYaw;

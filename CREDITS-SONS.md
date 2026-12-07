@@ -44,6 +44,16 @@ Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/ENTITIES/mobs_m
 Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/PLAYER/mcl_music/sounds`
 (crédits d'origine : `CREDITS.md` de VoxeLibre, section « Music »). Fichiers dans `src/main/resources/music/`.
 
+
+## VoxeLibre (mod `mcl_mobs`, issu de Mobs Redo)
+
+Source : <https://github.com/VoxeLibre/VoxeLibre>, dossier `mods/ENTITIES/mcl_mobs/sounds`
+(licence du mod : `mods/ENTITIES/mcl_mobs/license.txt`).
+
+| Fichiers | Auteur | Licence |
+| --- | --- | --- |
+| `default_punch.ogg` | TenPlus1 (Mobs Redo) | [MIT](https://opensource.org/licenses/MIT) |
+
 | Fichiers | Auteur | Licence |
 | --- | --- | --- |
 | `DarkReaven-beat_at_nightfall.ogg`, `DarkReaven-calmed_cube.ogg`, `DarkReaven-cube_waltz.ogg`, `DarkReaven-deep_mining.ogg`, `DarkReaven-genna.ogg`, `DarkReaven-kuru.ogg`, `DarkReaven-magic_of_the_forest.ogg`, `DarkReaven-nostalgic_block.ogg`, `DarkReaven-slow_piano_cubico.ogg`, `DarkReaven-starry_sky_at_winter.ogg`, `DarkReaven-watchful.ogg`, `DarkReaven-what_we_will_build_next.ogg` | [Dark Reaven Music](https://soundcloud.com/dark-reaven-music) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |

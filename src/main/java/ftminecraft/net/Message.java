@@ -100,6 +100,7 @@ public sealed interface Message {
         public static final byte SWING = 1;   // il donne un coup de bras
         public static final byte DIED = 2;    // il meurt
         public static final byte BURNING = 3; // il prend feu
+        public static final byte PUNCHED = 4; // il frappe
     }
 
     /** Une ligne de chat : from est le pseudo de celui qui parle, ou vide pour une annonce du serveur. */
