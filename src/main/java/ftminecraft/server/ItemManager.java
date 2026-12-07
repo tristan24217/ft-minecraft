@@ -27,6 +27,9 @@ final class ItemManager {
     private static final double BREAK_PICKUP_DELAY = 0.5;
     private static final double THROW_PICKUP_DELAY = 1.5;
     private static final double THROW_SPEED = 6.0;
+    private static final double BREAK_SPREAD = 0.25;
+    private static final double BREAK_SIDE_SPEED = 2.0;
+    private static final double BREAK_UP_SPEED = 4.0;
     private static final double DEATH_PICKUP_DELAY = 2.0;
     private static final double DEATH_SPREAD = 2.5;
 
@@ -70,8 +73,14 @@ final class ItemManager {
 
     /** Saut d'un bloc qu'on vient de casser. */
     void spawnFromBlock(Block block, int x, int y, int z) {
-        DroppedItem item = add(block, 1, x + 0.5, y + 0.5 - DroppedItem.SIZE / 2, z + 0.5, BREAK_PICKUP_DELAY);
-        item.velocity.set(random.nextDouble() * 2 - 1, 2.5 + random.nextDouble(), random.nextDouble() * 2 - 1);
+        DroppedItem item = add(block, 1, x + 0.5 + between(-BREAK_SPREAD, BREAK_SPREAD),
+                y + 0.5 - DroppedItem.SIZE / 2, z + 0.5 + between(-BREAK_SPREAD, BREAK_SPREAD), BREAK_PICKUP_DELAY);
+        item.velocity.set(between(-BREAK_SIDE_SPEED, BREAK_SIDE_SPEED), BREAK_UP_SPEED,
+                between(-BREAK_SIDE_SPEED, BREAK_SIDE_SPEED));
+    }
+
+    private double between(double min, double max) {
+        return min + random.nextDouble() * (max - min);
     }
 
     /** Jet d'un objet dans une direction. */

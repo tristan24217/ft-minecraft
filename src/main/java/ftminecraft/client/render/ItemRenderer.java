@@ -26,8 +26,9 @@ public final class ItemRenderer {
     private static final float PLANT_SCALE = 0.4f;
     private static final float HOVER = 0.1f;        // hauteur de flottement au-dessus du sol
     private static final float BOB = 0.05f;
-    private static final float[][] STACK_OFFSETS = {
-            {0, 0, 0}, {0.45f, 0.2f, 0.3f}, {-0.4f, 0.35f, -0.25f}, {0.2f, 0.55f, -0.45f}, {-0.3f, 0.15f, 0.45f}};
+    private static final float STACK_SPREAD = 0.6f;
+    private static final float STACK_SPREAD_VERTICAL = 0.3f;
+    private static final float STACK_RAISE = 0.1f;
     private static final float SPIN_SPEED = 1.6f;
 
     private static final int FLOATS_PER_VERTEX = 7;
@@ -132,12 +133,14 @@ public final class ItemRenderer {
             int id = item.block.ordinal();
             int copies = item.count >= 49 ? 5 : item.count >= 33 ? 4 : item.count >= 17 ? 3 : item.count >= 2 ? 2 : 1;
             for (int i = 0; i < copies; i++) {
-                float[] offset = STACK_OFFSETS[i];
+                float dx = i == 0 ? 0 : jitter(item.id, i, 0) * STACK_SPREAD;
+                float dy = i == 0 ? 0 : STACK_RAISE + jitter(item.id, i, 1) * STACK_SPREAD_VERTICAL;
+                float dz = i == 0 ? 0 : jitter(item.id, i, 2) * STACK_SPREAD;
                 transform.set(viewProjection)
                         .translate(x, y + lift, z)
                         .rotateY(age * SPIN_SPEED)
                         .scale(scale)
-                        .translate(offset[0], offset[1], offset[2]);
+                        .translate(dx, dy, dz);
                 shader.setMat4("uTransform", transform);
                 glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
             }
@@ -176,6 +179,14 @@ public final class ItemRenderer {
         int id = block.ordinal();
         glDrawArrays(GL_TRIANGLES, firstVertex[id], vertexCount[id]);
         glBindVertexArray(0);
+    }
+
+    private static float jitter(int id, int copy, int axis) {
+        int h = id * 0x9E3779B1 + copy * 0x85EBCA77 + axis * 0xC2B2AE3D;
+        h ^= h >>> 15;
+        h *= 0x2C1B3C6D;
+        h ^= h >>> 12;
+        return (h & 0xFFFF) / 32767.5f - 1f;
     }
 
     public void delete() {
