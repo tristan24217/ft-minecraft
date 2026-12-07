@@ -1,0 +1,1323 @@
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage{listings}
+\usepackage{csquotes}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{images/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[sub]{font=small}
+
+\definecolor{codebg}{RGB}{246,246,246}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{black!15},
+  columns=fullflexible, keepspaces=true,
+  breaklines=true, showstringspaces=false,
+  inputencoding=utf8, extendedchars=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {ç}{{\c{c}}}1 {É}{{\'E}}1
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- Page de titre
+\begin{titlepage}
+  \centering
+  {\large Projet personnel\par}
+  \vspace{0.4cm}
+  {\small Inspiré du sujet « ft\_minecraft » de l'école 42\par}
+  \vspace{1.6cm}
+  {\Huge\bfseries ft\_minecraft\par}
+  \vspace{0.5cm}
+  {\Large Un monde en voxels écrit en Java,\\avec un rendu OpenGL fait main\par}
+  \vspace{1.2cm}
+  \includegraphics[width=\textwidth]{couchant_canyon.jpg}
+  \vspace{1.2cm}
+
+  {\Large Tristan REIG\par}
+  \vspace{0.3cm}
+  {\normalsize Novembre -- décembre 2026\par}
+  \vfill
+  {\small Code source : \url{https://github.com/tristan-reig/ft-minecraft}\par}
+\end{titlepage}
+
+% ---------------------------------------------------------------- Résumés
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+Ce rapport présente ft\_minecraft, un jeu de type Minecraft écrit en Java, sans moteur de jeu :
+seule la bibliothèque LWJGL donne accès à la fenêtre, à OpenGL et au son, et tout le reste est fait
+main. Le monde est infini et généré à la volée à partir d'une graine : huit biomes aux frontières
+douces, des rivières, des lacs, des grottes en tunnels, des filons de minerais et des arbres tous
+différents. Le rendu ajoute un cycle jour et nuit, des ombres portées, une occlusion ambiante, de
+l'eau transparente, du brouillard et des nuages en volume.
+
+On y marche, on y nage, on y vole, on casse et on pose des blocs, et les modifications sont
+sauvegardées. Des zombies sortent la nuit, poursuivent les joueurs et brûlent au soleil. Le jeu se
+joue seul ou à plusieurs en réseau local, avec un serveur qui fait autorité, et le son est
+spatialisé en 3D, avec de l'écho dans les grottes et des sons étouffés sous l'eau.
+
+Le projet compte environ 12\,200 lignes de Java et 450 lignes de shaders GLSL, écrites en un peu
+plus de trois semaines par petites étapes testées une à une. Le rapport décrit l'architecture,
+les techniques employées à chaque étape, et les bugs les plus instructifs rencontrés en route.
+
+\medskip
+\noindent\textbf{Mots-clés :} voxels, génération procédurale, OpenGL, shadow mapping, SSAO,
+multijoueur, OpenAL, Java, LWJGL.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+This report presents ft\_minecraft, a Minecraft-like game written in Java without any game engine:
+the LWJGL library only provides access to the window, OpenGL and sound, and everything else is
+hand-written. The world is infinite and generated on the fly from a seed: eight biomes with smooth
+borders, rivers, lakes, worm-like caves, ore veins and trees that are all different. Rendering adds
+a day and night cycle, cast shadows, ambient occlusion, transparent water, fog and volumetric clouds.
+
+Players walk, swim, fly, break and place blocks, and their changes are saved. Zombies come out at
+night, chase players and burn in the sun. The game can be played alone or with others over a local
+network, with an authoritative server, and sound is spatialised in 3D, with echo in caves and
+muffled sounds under water.
+
+The project consists of about 12,200 lines of Java and 450 lines of GLSL shaders, written in a little
+over three weeks in small, individually tested steps. The report describes the architecture, the
+techniques used at each step, and the most instructive bugs met along the way.
+
+\medskip
+\noindent\textbf{Keywords:} voxels, procedural generation, OpenGL, shadow mapping, SSAO,
+multiplayer, OpenAL, Java, LWJGL.
+
+\tableofcontents
+
+% ================================================================ Introduction
+\chapter{Introduction}
+
+\section{Contexte}
+
+Minecraft est sans doute le jeu de voxels le plus connu : un monde fait de cubes, généré à l'infini,
+que l'on peut creuser et reconstruire à volonté. Sa simplicité apparente cache beaucoup de problèmes
+techniques intéressants : afficher des millions de cubes à une vitesse fluide, générer un terrain
+crédible et sans fin, simuler un joueur dans une grille de blocs, ou partager tout cela entre
+plusieurs joueurs en réseau.
+
+L'école 42 propose un sujet, « ft\_minecraft », qui demande de reproduire ces fonctionnalités dans un
+langage et avec une bibliothèque graphique libres, sans moteur de jeu. Ce projet n'a pas été rendu
+à l'école : c'est un projet personnel, qui reprend le sujet comme fil conducteur et s'en écarte
+quand c'était plus amusant.
+
+\section{Objectifs}
+
+Le sujet fixe un cahier des charges assez large, que l'on peut résumer ainsi :
+\begin{itemize}
+  \item un monde généré de façon procédurale, d'au moins 5 millions de cubes de côté, avec au moins
+        cinq biomes et des transitions douces, des rivières, des lacs, des grottes avec des entrées
+        en surface, des filons de minerais, et une végétation variée avec des arbres tous uniques ;
+  \item une distance d'affichage d'au moins 260 cubes, à 25 images par seconde minimum en 1080p ;
+  \item une lumière directionnelle avec des ombres, une occlusion ambiante, de l'eau transparente,
+        du brouillard, des nuages en volume et un rendu particulier sous l'eau ;
+  \item un joueur soumis à la gravité, qui marche, court, saute, nage et peut voler, et qui
+        ramasse et pose des blocs ; les modifications doivent être conservées ;
+  \item des monstres qui apparaissent et poursuivent le joueur ;
+  \item un mode multijoueur pour au moins quatre joueurs ;
+  \item une musique propre à chaque biome et des sons d'action atténués par la distance ;
+  \item une interface qui affiche à la demande les images par seconde, le nombre de triangles,
+        de cubes et de chunks, ainsi que la liste des joueurs connectés.
+\end{itemize}
+
+\section{Ce qui a été réalisé}
+
+Le résultat est un jeu complet, qui tourne sous Linux, Windows et macOS à partir d'un même fichier
+\code{.jar}. En quelques chiffres :
+\begin{itemize}
+  \item 68 classes Java (environ 12\,200 lignes) et 19 shaders GLSL (environ 450 lignes) ;
+  \item 62 commits, du 14 novembre au 7 décembre 2026 ;
+  \item 37 types de blocs, dont les textures sont dessinées par le code, pixel par pixel ;
+  \item 8 biomes, des grottes, des rivières, des lacs et des arbres procéduraux ;
+  \item un serveur qui fait autorité, en solo comme en réseau, et 30 types de messages réseau ;
+  \item des zombies, des combats, la mort et la réapparition ;
+  \item 47 fichiers de sons et 17 musiques, tous issus de projets libres.
+\end{itemize}
+
+\section{Plan du rapport}
+
+Le chapitre~\ref{chap:organisation} décrit la démarche suivie et les outils, puis le
+chapitre~\ref{chap:architecture} présente l'architecture générale. Les chapitres suivants suivent à
+peu près l'ordre de développement : le monde en chunks (chapitre~\ref{chap:chunks}), la génération
+du terrain (chapitre~\ref{chap:generation}), le joueur (chapitre~\ref{chap:joueur}), le rendu
+(chapitre~\ref{chap:rendu}), l'interface (chapitre~\ref{chap:interface}), le multijoueur
+(chapitre~\ref{chap:reseau}), les zombies (chapitre~\ref{chap:zombies}) et le son
+(chapitre~\ref{chap:son}). Le chapitre~\ref{chap:bugs} raconte les bugs les plus instructifs, et le
+chapitre~\ref{chap:bilan} fait le bilan avant la conclusion.
+
+% ================================================================ Organisation
+\chapter{Organisation et outils}
+\label{chap:organisation}
+
+\section{Une démarche par petites étapes}
+
+Le projet a été découpé dès le départ en treize étapes, de la fenêtre vide jusqu'aux finitions
+(tableau~\ref{tab:etapes}). Chaque étape se termine par quelque chose que l'on peut voir et tester
+en jouant : un monde où l'on vole, des rivières qui serpentent, un zombie qui nous poursuit. Les
+grandes étapes sont elles-mêmes découpées en sous-étapes, assez petites pour être écrites, testées
+et validées en une séance, puis enregistrées dans un commit.
+
+Cette discipline a un coût, certaines sous-étapes paraissant minuscules, mais elle a deux grands
+avantages : une erreur ne peut venir que de la dernière modification, ce qui la rend facile à
+trouver, et le jeu reste jouable à tout moment.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}c>{\raggedright\arraybackslash}p{4.3cm}X@{}}
+    \toprule
+    \# & Étape & Ce qu'on teste à la fin \\
+    \midrule
+    0  & Socle : fenêtre, boucle, caméra & une scène en cubes où l'on vole \\
+    1  & Chunks, maillage, textures, chargement à la demande & un monde infini simple, 260 blocs de distance de vue \\
+    2  & Terrain et biomes & montagnes, déserts, canyons\dots{} sans falaise aux frontières \\
+    3  & Eau et sous-sol & rivières, lacs, grottes explorables, filons de minerais \\
+    4  & Végétation & des forêts variées selon le biome \\
+    5  & Joueur & on marche, on nage, on creuse, on construit \\
+    6  & Persistance & un bloc modifié est retrouvé après un redémarrage \\
+    7  & Rendu avancé & lumière, ombres, SSAO, eau, brouillard, ciel, nuages \\
+    8  & Interface & écran de debug, barre d'inventaire \\
+    9  & Multijoueur & deux joueurs se voient et construisent ensemble \\
+    10 & Monstres & un zombie nous poursuit et peut nous tuer \\
+    11 & Sons & bruitages en 3D, musique selon le biome \\
+    12 & Finitions & écran d'inventaire, objets en piles, liste des joueurs\dots \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Les étapes du projet.}
+  \label{tab:etapes}
+\end{table}
+
+\section{Outils}
+
+\paragraph{Langage et bibliothèques.} Le projet est écrit en Java (version 17 minimum), compilé
+avec Maven. Les bibliothèques sont volontairement réduites à l'essentiel :
+\begin{itemize}
+  \item \textbf{LWJGL 3}, qui donne accès en Java aux bibliothèques natives : GLFW pour la fenêtre et
+        le clavier, OpenGL 3.3 pour le rendu, OpenAL Soft pour le son 3D, et stb\_vorbis pour
+        décoder les fichiers OGG ;
+  \item \textbf{JOML}, pour les vecteurs, les matrices et les quaternions.
+\end{itemize}
+Il n'y a ni moteur de jeu, ni bibliothèque de génération de terrain, ni bibliothèque réseau : le
+bruit, le maillage, les ombres, la physique du joueur, le protocole réseau et la police de
+caractères sont écrits à la main. Les bibliothèques ne sont pas stockées dans le dépôt : Maven les
+télécharge à la première compilation.
+
+\paragraph{Environnement.} Le développement s'est fait sous Linux, dans WSL (Windows Subsystem for
+Linux). Le jeu est compilé dans WSL, puis lancé avec le Java de Windows, pour profiter de la carte
+graphique et de la souris comme n'importe quel jeu Windows (section~\ref{sec:bug-wsl}). Le même
+fichier \code{.jar} contient les bibliothèques natives de Linux, Windows et macOS.
+
+\paragraph{Gestion de version.} Le code est versionné avec git, avec un commit par sous-étape
+validée et des messages au format « conventional commits » (\code{feat:}, \code{fix:},
+\code{refactor:}\dots).
+
+\paragraph{Tests.} Le projet n'a pas de suite de tests unitaires ; chaque étape a été vérifiée par
+des tests ciblés, adaptés à ce qu'elle apportait :
+\begin{itemize}
+  \item des programmes de test sans fenêtre, qui génèrent du terrain, simulent la physique ou
+        mesurent le résultat d'un algorithme (par exemple le nombre de piles d'objets qui restent
+        après avoir cassé cinq blocs) ;
+  \item des « robots » qui se connectent au vrai serveur en TCP, pour tester le multijoueur, les
+        objets et les combats sans lancer plusieurs jeux ;
+  \item des parties lancées sur un écran virtuel (Xvfb), pilotées par des clics et des touches
+        simulés, avec des captures d'écran ;
+  \item pour le son, un enregistrement de la sortie audio dans un fichier, analysé ensuite :
+        volume, côté gauche ou droit, fréquences (figure~\ref{fig:son}).
+\end{itemize}
+Enfin, le jeu était testé en vrai après chaque étape, sur un ordinateur portable équipé d'une
+carte NVIDIA GeForce RTX 5060.
+
+\paragraph{Utilisation d'un assistant d'intelligence artificielle.} Le développement a été mené avec
+l'aide d'un assistant conversationnel (Claude, d'Anthropic), utilisé comme un binôme : il proposait
+le découpage en étapes et le code de chacune, que nous lisions, intégrions, testions en jeu et
+corrigions. Beaucoup de problèmes ont été repérés en jouant : des zombies encore présents à midi,
+des cœurs illisibles sur un fond sombre, un bruit d'eau trop présent, un trou dans la glace dont on
+ne pouvait pas ressortir. Les choix de conception, en particulier ceux qui s'écartent du sujet
+(section~\ref{sec:ecarts}), ont été faits à chaque étape.
+
+\section{Durée}
+
+Le projet s'est étalé sur un peu plus de trois semaines, du 14 novembre au 7 décembre 2026. Le
+socle, le terrain et la végétation ont été écrits en deux jours, le reste à un rythme plus régulier,
+entrecoupé de quelques pauses de deux ou trois jours.
+
+% ================================================================ Architecture
+\chapter{Architecture}
+\label{chap:architecture}
+
+\section{Un serveur, même en solo}
+
+Le jeu suit la même organisation que Minecraft : il y a toujours un serveur, même quand on joue
+seul (figure~\ref{fig:architecture}). Le serveur fait autorité sur le monde partagé : il garde et
+sauvegarde les blocs modifiés, fait avancer l'heure, fait vivre les objets au sol et les zombies, et
+prévient chaque client de ce qui change. Le client, lui, affiche le monde, lit le clavier et la
+souris, simule son propre joueur et joue les sons.
+
+En solo, le serveur tourne dans le même programme, sur son propre fil d'exécution, et le client lui
+parle par deux simples files de messages en mémoire. En multijoueur, les mêmes messages passent par
+une connexion TCP. Le reste du code ne fait pas la différence : le solo n'est qu'une partie en
+réseau dont le serveur est dans le même processus. Ce choix, fait à l'étape~9, a demandé de
+réorganiser une partie du code, mais il évite d'avoir deux versions du jeu à maintenir.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=1cm, text width=3.6cm, font=\small},
+  thread/.style={draw, dashed, rounded corners=6pt, inner sep=8pt},
+  arr/.style={-{Latex[length=2.5mm]}, thick},
+  lab/.style={font=\footnotesize, align=center}
+]
+  % client
+  \node[box, fill=blue!8] (game) {\textbf{Game}\\boucle, joueur, entrées};
+  \node[box, fill=blue!8, below=0.5cm of game] (render) {\textbf{Rendu}\\chunks, ciel, ombres, SSAO};
+  \node[box, fill=blue!8, below=0.5cm of render] (audio) {\textbf{Son}\\OpenAL, musique};
+  \node[box, fill=blue!4, left=1.9cm of render] (workers) {\textbf{Threads de travail}\\génération et maillage des chunks};
+  \node[thread, fit=(game)(render)(audio), label={[font=\small\bfseries]above:Client (thread principal)}] (client) {};
+
+  % connexion
+  \node[box, fill=gray!10, right=1.4cm of render, text width=3.5cm] (conn) {\textbf{Connection}\\en mémoire (solo)\\ou TCP (réseau)};
+
+  % serveur
+  \node[box, fill=orange!10, right=1.4cm of conn] (server) {\textbf{Server}\\20 tours par seconde};
+  \node[box, fill=orange!10, above=0.5cm of server] (edits) {\textbf{WorldEdits}\\blocs modifiés, sauvegardes};
+  \node[box, fill=orange!10, below=0.5cm of server] (managers) {\textbf{ItemManager, MobManager}\\objets au sol, zombies};
+  \node[thread, fit=(edits)(server)(managers), label={[font=\small\bfseries]above:Serveur (son propre thread)}] (srv) {};
+
+  \draw[arr, <->] (render.east) -- (conn.west);
+  \draw[arr, <->] (conn.east) -- (server.west);
+  \draw[arr] (workers.east) -- node[lab, above]{maillages} (render.west);
+\end{tikzpicture}}
+\caption{Architecture générale. Le client et le serveur ne se parlent que par messages, que le
+serveur soit dans le même programme ou sur un autre ordinateur.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Le terrain n'est jamais envoyé}
+
+Un chunk de 16 × 256 × 16 blocs pèse 64 Ko : envoyer à chaque joueur les centaines de chunks qui
+l'entourent saturerait vite un réseau local. Or le terrain est entièrement déterminé par la graine
+du monde. Chaque client génère donc lui-même son terrain, et le serveur ne lui envoie que la graine,
+puis les blocs que les joueurs ont modifiés. Cela impose une règle stricte : la génération doit être
+parfaitement déterministe, quel que soit l'ordre dans lequel les chunks sont générés, et quel que
+soit le nombre de fils d'exécution qui y travaillent (chapitre~\ref{chap:generation}).
+
+\section{Les fils d'exécution}
+
+Le jeu utilise plusieurs fils d'exécution, chacun avec un rôle précis :
+\begin{itemize}
+  \item le \textbf{thread principal} lit les entrées, simule le joueur, dessine l'image et joue les
+        sons. C'est le seul qui parle à OpenGL, qui n'accepte les appels que depuis le fil qui a
+        créé son contexte ;
+  \item jusqu'à 8 \textbf{threads de travail} génèrent les chunks et calculent leurs maillages ; ils
+        renvoient leurs résultats au thread principal par des files d'attente ;
+  \item le \textbf{serveur} tourne sur son propre fil, à 20 tours par seconde, comme Minecraft ;
+  \item en réseau, chaque connexion a un fil qui lit les messages entrants.
+\end{itemize}
+
+\section{Organisation du code}
+
+Le code est réparti en paquets, du plus général au plus spécifique (tableau~\ref{tab:paquets}).
+Les paquets \code{world}, \code{entity} et \code{net} sont partagés par le client et le serveur ; le
+serveur n'utilise ni OpenGL ni OpenAL, ce qui permet de le lancer seul, sans fenêtre.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}lX@{}}
+    \toprule
+    Paquet & Contenu \\
+    \midrule
+    \code{engine} & fenêtre, clavier et souris, programmes de shaders \\
+    \code{world} & blocs, chunks, monde, lancer de rayon, modifications des joueurs \\
+    \code{world.gen} & bruit, biomes, terrain, grottes, minerais, végétation \\
+    \code{entity} & joueur et sa physique, inventaire, sauvegarde du joueur, objets au sol \\
+    \code{net} & messages, encodage, connexions en mémoire et TCP \\
+    \code{server} & serveur, objets au sol, zombies, serveur dédié \\
+    \code{client} & boucle de jeu, caméra, chargement des chunks, chat, interface, autres joueurs \\
+    \code{client.render} & maillage, monde, ciel, ombres, SSAO, nuages, texte, objets, personnages \\
+    \code{client.audio} & sons en 3D, pas, sons des autres, musique, acoustique \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Les paquets du projet.}
+  \label{tab:paquets}
+\end{table}
+
+% ================================================================ Chunks
+\chapter{Un monde en chunks}
+\label{chap:chunks}
+
+\section{Le socle}
+
+La première étape n'affichait qu'une scène de test : quelques cubes, une caméra libre, et une
+boucle de jeu. Elle a surtout servi à vérifier la chaîne complète (Maven, LWJGL, OpenGL 3.3, WSL,
+Windows) et à mettre en place un affichage de diagnostic : carte graphique utilisée, version
+d'OpenGL, images par seconde.
+
+\section{Chunks et maillage}
+
+Le monde est découpé en \textbf{chunks} de 16 × 256 × 16 blocs. Un bloc est stocké sur un octet, ce
+qui permet 256 types de blocs ; le jeu en utilise 37.
+
+Dessiner chaque bloc comme un cube serait beaucoup trop lent : un chunk en contient jusqu'à 65\,536,
+et la plupart de leurs faces sont cachées par un voisin. Le \textbf{maillage} d'un chunk ne garde
+donc que les faces qui touchent un bloc transparent (air, eau, feuillage). Les plantes, elles, sont
+dessinées comme deux quads en croix, à la manière de Minecraft.
+
+Pour économiser la mémoire de la carte graphique, chaque sommet tient dans un seul entier de 32 bits
+(tableau~\ref{tab:sommet}). Le shader reconstruit la position, la normale et les coordonnées de
+texture à partir de ces bits ; un sommet coûte ainsi 4 octets au lieu de la trentaine qu'occuperaient
+des flottants.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Bits & Contenu & Valeurs \\
+    \midrule
+    0--4   & x dans le chunk & 0 à 16 \\
+    5--13  & y & 0 à 256 \\
+    14--18 & z dans le chunk & 0 à 16 \\
+    19--21 & face & 6 faces, et 2 diagonales pour les plantes \\
+    22--23 & coin du quad & donne les coordonnées de texture \\
+    24--30 & couche de texture & 128 au plus \\
+    31     & sommet abaissé & surface de l'eau, 2/16 de bloc plus bas \\
+    \bottomrule
+  \end{tabular}
+  \caption{Un sommet de chunk, codé sur 32 bits.}
+  \label{tab:sommet}
+\end{table}
+
+\section{Des textures dessinées par le code}
+
+Le jeu ne charge aucune image : les 16 × 16 pixels de chaque texture (herbe, pierre, sable, bois,
+minerais\dots) sont dessinés par le code, avec un peu de bruit pour imiter le style de Minecraft.
+Elles sont rangées dans un \emph{tableau de textures} OpenGL, une couche par texture. Contrairement à
+un atlas, où toutes les textures sont collées dans une même image, chaque couche a ses propres
+niveaux de réduction (mipmaps) : les textures voisines ne bavent pas les unes sur les autres au
+loin.
+
+\section{Charger le monde autour du joueur}
+
+Le chargeur de chunks garde une zone de chunks autour du joueur et la déplace avec lui. La
+génération et le maillage tournent sur les threads de travail ; le thread principal se contente
+d'envoyer les maillages terminés à la carte graphique, avec un budget de 3~ms par image pour ne
+jamais provoquer de saccade, même en volant très vite.
+
+Deux techniques limitent ensuite le travail de la carte graphique :
+\begin{itemize}
+  \item le \textbf{frustum culling} : les chunks hors du champ de la caméra ne sont pas dessinés.
+        Le volume de vision est décrit par six plans, extraits directement de la matrice de
+        projection (méthode de Gribb et Hartmann) ;
+  \item les \textbf{coordonnées relatives à la caméra} : tout le rendu se fait par rapport à la
+        position de la caméra, et non à l'origine du monde. Sans cela, les flottants des shaders
+        perdraient leur précision loin de l'origine, et les blocs se mettraient à trembler à
+        quelques millions de blocs du centre.
+\end{itemize}
+
+La distance de vue est de 260 blocs, comme le demande le sujet. En pratique, en forêt, la carte
+graphique dessine environ 300 chunks et 500\,000 triangles par image, à 144 images par seconde
+(la fréquence de l'écran, la synchronisation verticale étant active).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{premier_terrain.jpg}
+  \caption{L'un des premiers terrains, avant les textures et la lumière : chaque face visible est
+  coloriée selon son orientation.}
+  \label{fig:premier-terrain}
+\end{figure}
+
+% ================================================================ Génération
+\chapter{La génération du monde}
+\label{chap:generation}
+
+\section{Un bruit écrit à la main}
+
+Toute la génération repose sur un \textbf{bruit de gradient} en deux dimensions, de type Perlin,
+écrit à la main. Le bruit de Perlin classique tire ses gradients d'une table de permutation de 256
+entrées, ce qui fait se répéter le motif tous les 256 unités. Ici, le gradient de chaque coin de la
+grille vient d'un hachage de ses coordonnées et de la graine : le motif ne se répète jamais, même à
+des millions de blocs de l'origine. Plusieurs couches de bruit à des fréquences différentes
+(octaves) sont additionnées pour obtenir des reliefs détaillés.
+
+La génération ne garde aucun état : un même triplet (graine, x, z) donne toujours la même colonne de
+blocs. C'est ce qui permet de générer les chunks dans n'importe quel ordre, sur plusieurs threads à
+la fois, et à chaque joueur de générer exactement le même monde que les autres.
+
+Le monde a été généré sans difficulté jusqu'à 100 millions de blocs de l'origine, en 1 à 4~ms par
+chunk. Le sujet demande au moins 5 millions de blocs de côté.
+
+\section{Huit biomes sans falaise}
+
+Le climat est décrit par trois cartes de bruit à très basse fréquence : la \textbf{température},
+l'\textbf{humidité} et la \textbf{continentalité}. Chaque biome terrestre a un climat idéal
+(tableau~\ref{tab:biomes}) et sa propre fonction de relief : des collines douces pour les plaines,
+des pics acérés pour les montagnes, des plateaux en strates pour les canyons.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrl@{}}
+    \toprule
+    Biome & Température & Humidité & Relief et surface \\
+    \midrule
+    Plaines   & 0,00  & $-$0,02 & collines douces, herbe \\
+    Forêt     & $-$0,02 & 0,36  & vallonné, chênes et sapins \\
+    Désert    & 0,40  & $-$0,30 & dunes, sable, cactus \\
+    Canyon    & 0,42  & 0,10  & plateaux en strates de terre cuite \\
+    Marais    & 0,30  & 0,44  & plat et humide, herbe sombre \\
+    Toundra   & $-$0,42 & $-$0,14 & plat, neige, sapins \\
+    Montagnes & $-$0,34 & 0,26  & pics, pierre et neige \\
+    Océan et îles & \multicolumn{2}{c}{continentalité} & fond marin, îles de sable \\
+    \bottomrule
+  \end{tabular}
+  \caption{Les huit biomes et leur climat idéal.}
+  \label{tab:biomes}
+\end{table}
+
+Le plus difficile est la \textbf{frontière} entre deux biomes : si l'on choisit simplement le biome
+le plus proche du climat local, la hauteur saute d'un relief à l'autre et crée une falaise
+artificielle. Le générateur calcule donc un poids pour chaque biome, d'autant plus grand que le
+climat local est proche de son climat idéal. Loin d'une frontière, un seul biome a un poids non nul ;
+près d'une frontière, plusieurs biomes se partagent le relief, qui passe ainsi en douceur de l'un à
+l'autre. La continentalité mélange de la même façon le relief terrestre et le fond de l'océan, ce
+qui dessine des côtes, des plages et des îles. Seuls les blocs de surface sont choisis par le biome
+dominant.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{biome_plaines_desert.jpg}
+    \caption{Plaines, avec un désert au loin.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{biome_montagnes.jpg}
+    \caption{Montagnes enneigées.}
+  \end{subfigure}
+  \par\medskip
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{biome_canyon.jpg}
+    \caption{Canyon en strates de terre cuite.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{biome_ocean.jpg}
+    \caption{Océan et îles.}
+  \end{subfigure}
+  \caption{Quelques biomes, avant l'ajout de la végétation et de la lumière.}
+  \label{fig:biomes}
+\end{figure}
+
+\section{Rivières et lacs}
+
+Les \textbf{rivières} suivent les lignes où un bruit à basse fréquence s'annule. Ces lignes sont
+continues, sinueuses, et ne s'arrêtent jamais net : elles forment naturellement un réseau de cours
+d'eau. Le terrain y est creusé sous le niveau de la mer, avec une vallée et des berges de sable
+autour.
+
+Les \textbf{lacs} sont posés sur une grille irrégulière de cases de 256 blocs, avec un rayon de 14 à
+44 blocs, là où le terrain est assez plat pour les contenir. Chacun a son propre niveau d'eau, ce
+qui permet des lacs en altitude, et une berge de 12 blocs est remodelée autour pour qu'il s'intègre
+au relief. Dans les biomes froids, la surface de l'eau gèle.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{riviere.jpg}
+    \caption{Une rivière et ses berges de sable.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{lac_toundra.jpg}
+    \caption{Un lac dans la toundra.}
+  \end{subfigure}
+  \caption{Les cours d'eau.}
+  \label{fig:eau}
+\end{figure}
+
+\section{Grottes et minerais}
+
+Les \textbf{grottes} sont creusées « en vers » : un point avance pas à pas en changeant doucement de
+direction, et l'on vide une boule de rayon variable (jusqu'à 4,2 blocs) autour de lui à chaque pas.
+Le résultat est un réseau de tunnels sinueux de 56 à 100 blocs de long. Près de la moitié des
+réseaux partent de la surface et plongent : ce sont les entrées visibles depuis l'extérieur. Une
+grotte ne perce jamais une rivière ou un lac : un bloc de terre est toujours gardé entre les deux.
+
+Un réseau de grottes traverse plusieurs chunks, alors que chaque chunk est généré seul, sur
+n'importe quel thread. Pour qu'un tunnel se raccorde parfaitement d'un chunk à l'autre, chaque chunk
+rejoue tous les réseaux nés dans un rayon de 7 chunks, avec le générateur aléatoire de leur chunk de
+départ, et ne creuse que les blocs qui tombent chez lui. Le même principe sert pour les filons de
+minerais et pour les arbres.
+
+Les \textbf{minerais} sont posés en filons : chaque filon est un chapelet de petites boules le long
+d'un segment, ce qui donne des amas allongés plutôt que des blocs isolés. Leur fréquence et leur
+profondeur dépendent du minerai (tableau~\ref{tab:minerais}). Les filons sont posés avant les
+grottes, qui les traversent et les laissent apparents sur leurs parois.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Minerai & Filons par chunk & Taille (boules) & Altitude \\
+    \midrule
+    Charbon & 12 & 14 & 8 à 140 \\
+    Fer     & 8  & 10 & 6 à 72 \\
+    Or      & 2  & 8  & 5 à 34 \\
+    Diamant & 1  & 6  & 4 à 18 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Les filons de minerais.}
+  \label{tab:minerais}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{entrees_grottes.jpg}
+    \caption{Entrées de grottes vues du ciel.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{grotte_charbon.jpg}
+    \caption{Un tunnel et un filon de charbon.}
+  \end{subfigure}
+  \caption{Le sous-sol, avant l'ajout de la lumière.}
+  \label{fig:grottes}
+\end{figure}
+
+\section{Végétation}
+
+Chaque \textbf{arbre} est construit bloc par bloc à partir de paramètres tirés au hasard : hauteur,
+largeur, inclinaison du tronc, nombre de branches, densité du feuillage. Il n'existe aucun modèle
+d'arbre, donc pas deux arbres identiques. Le tirage est amorcé par la position de l'arbre, ce qui le
+rend reproductible. Chaque biome a ses espèces : chênes et sapins en forêt, saules dans les marais,
+sapins dans la toundra et les montagnes, acacias dans les canyons, palmiers sur les îles, et des
+cactus dans le désert.
+
+Au sol poussent des herbes hautes, des fougères, des fleurs de quatre couleurs, des champignons, des
+buissons morts dans le désert et des roseaux au bord de l'eau.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{prairie.jpg}
+    \caption{Prairie fleurie.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{foret_sapins.jpg}
+    \caption{Forêt de sapins.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\textwidth]{desert_acacia.jpg}
+    \caption{Désert et canyon.}
+  \end{subfigure}
+  \caption{La végétation selon le biome.}
+  \label{fig:vegetation}
+\end{figure}
+
+% ================================================================ Joueur
+\chapter{Le joueur et ses actions}
+\label{chap:joueur}
+
+\section{Physique}
+
+Le joueur est une boîte de 0,6 × 1,8 bloc, dont les yeux sont à 1,62 bloc du sol, comme dans
+Minecraft. À chaque image, sa vitesse est mise à jour (gravité, saut, déplacement demandé), puis il
+est déplacé axe par axe : d'abord en x, puis en y, puis en z, en s'arrêtant contre le premier bloc
+solide rencontré. Déplacer chaque axe séparément permet de glisser le long d'un mur au lieu de s'y
+coller.
+
+Pour qu'un mouvement rapide ne traverse jamais un bloc, le pas de simulation est découpé en
+sous-pas d'au plus 1/120 de seconde et 0,4 bloc. Les valeurs sont celles de Minecraft : 4,3 blocs
+par seconde en marchant, 1,7 fois plus en courant, un saut qui monte d'environ 1,25 bloc.
+
+Dans l'eau, le joueur nage dès que l'eau lui arrive à 1,4 bloc : il coule lentement, remonte avec la
+touche de saut, et reçoit une impulsion vers le haut quand il pousse contre une berge, pour pouvoir
+s'y hisser. En vol, la gravité disparaît et la vitesse est multipliée par cinq.
+
+\section{Casser, ramasser et poser}
+
+Le bloc visé est trouvé par un \textbf{lancer de rayon} dans la grille de blocs (algorithme
+d'Amanatides et Woo). Plutôt que d'avancer par petits pas le long du rayon, au risque de sauter un
+coin de bloc, l'algorithme passe exactement d'une case à la suivante, en franchissant à chaque étape
+la frontière la plus proche.
+
+Un bloc cassé laisse tomber un objet, qui a sa propre physique : il saute de côté, retombe, glisse
+un peu et s'immobilise en flottant au-dessus du sol. Il suffit de passer à côté pour le
+ramasser. L'inventaire compte 36 emplacements, dont 9 dans la barre rapide, et chaque emplacement
+contient une pile de 64 blocs au plus.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{objets_au_sol.jpg}
+    \caption{Des objets tombés au sol.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{bloc_pose.jpg}
+    \caption{Un bloc de sable posé sur du sable rouge.}
+  \end{subfigure}
+  \caption{Casser, ramasser et poser des blocs.}
+  \label{fig:objets}
+\end{figure}
+
+\section{Persistance}
+
+Le terrain étant entièrement déterminé par la graine, il est inutile de sauvegarder des chunks
+entiers. Le jeu ne retient que les \textbf{blocs modifiés} : leur position dans le chunk et leur
+nouveau type. Quand un chunk est généré à nouveau, après avoir été déchargé ou au lancement suivant,
+ses modifications sont rejouées par-dessus le terrain d'origine. Sur le disque, chaque chunk modifié
+a son petit fichier, dans un dossier propre à la graine du monde. Il n'est lu qu'au premier besoin,
+puis gardé en mémoire.
+
+Chaque joueur a aussi sa sauvegarde : position, regard, mode de vol et inventaire. Le serveur
+enregistre le tout toutes les 10 secondes, et une dernière fois à l'arrêt.
+
+% ================================================================ Rendu
+\chapter{Le rendu}
+\label{chap:rendu}
+
+\section{Une image, étape par étape}
+
+Une image est dessinée dans une texture hors écran, et non directement dans la fenêtre, parce que
+certains effets ont besoin de relire la profondeur de la scène. Les étapes sont les suivantes :
+\begin{enumerate}
+  \item la \textbf{carte d'ombres} : le monde vu depuis le soleil ;
+  \item le \textbf{ciel}, sans profondeur, pour que tout le reste passe devant ;
+  \item les \textbf{chunks opaques}, puis les objets au sol, les autres joueurs et les zombies ;
+  \item l'\textbf{occlusion ambiante}, calculée à partir de la profondeur ;
+  \item l'\textbf{eau}, transparente, dessinée en dernier, du plus loin au plus proche ;
+  \item les \textbf{nuages}, puis la main du joueur et l'interface.
+\end{enumerate}
+
+\section{Ciel et cycle du jour}
+
+Une journée dure 20 minutes, comme dans Minecraft. Le soleil se lève à l'est et se couche à
+l'ouest ; la nuit, la lune éclaire faiblement, en bleu. L'heure détermine toutes les couleurs : le
+dégradé du ciel, du zénith à l'horizon, la couleur du brouillard, celle de la lumière directe et
+celle de la lumière ambiante. Au lever et au coucher, l'horizon devient orangé du côté du soleil, et
+les nuages prennent une teinte rose. Le ciel, le soleil, la lune et les étoiles sont calculés pixel
+par pixel dans un seul triangle qui couvre l'écran.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{couchant_riviere.jpg}
+  \caption{Coucher de soleil sur une rivière : brouillard orangé, ombres longues et sommets éclairés
+  par le soleil rasant.}
+  \label{fig:couchant}
+\end{figure}
+
+\section{Ombres portées}
+
+Les ombres utilisent la technique de la \textbf{carte d'ombres} (shadow mapping). On dessine
+d'abord le monde vu depuis le soleil, en projection orthogonale, en ne gardant que la profondeur,
+dans une texture de 4096 × 4096 pixels qui couvre un carré de 192 blocs autour de la caméra. Ensuite,
+en dessinant la scène, chaque pixel est projeté dans cette carte : si quelque chose se trouve entre
+lui et le soleil, il est à l'ombre. Les bords des ombres sont adoucis en moyennant plusieurs
+échantillons voisins, et les ombres s'effacent en douceur à la limite de la carte.
+
+La difficulté principale a été le scintillement : comme le soleil bouge en permanence, la carte
+tournait un peu à chaque image, et les bords des ombres tremblaient. La solution a été de ne faire
+tourner la carte que par pas de 1 degré (section~\ref{sec:bug-ombres}).
+
+\section{Occlusion ambiante}
+
+L'\textbf{occlusion ambiante en espace écran} (SSAO) assombrit les coins, les creux et le pied des
+murs, qui reçoivent moins de lumière du ciel. Pour chaque pixel, le shader relit la profondeur de la
+scène, en déduit la position et l'orientation de la surface, puis teste 16 points tirés au hasard
+dans une demi-sphère d'un bloc de rayon posée sur cette surface. Plus il y en a de cachés derrière
+d'autres surfaces, plus le pixel est dans un recoin. Le résultat est flouté, puis multiplié avec
+l'image.
+
+\section{Eau, brouillard et nuages}
+
+L'\textbf{eau} est dessinée dans une seconde passe, transparente (opacité de 72~\%), après tout ce
+qui est opaque, et sa surface est abaissée de 2/16 de bloc comme dans Minecraft. Sous l'eau, le
+brouillard devient bleu et ne laisse voir qu'à quelques blocs.
+
+Le \textbf{brouillard} masque la limite du monde chargé : les chunks lointains se fondent dans la
+couleur du ciel au lieu d'apparaître brutalement.
+
+Les \textbf{nuages} sont des pavés blancs de 12 blocs de côté et 4 blocs d'épaisseur, à 192 blocs
+d'altitude, que le vent fait dériver lentement. Ils sont dessinés en deux passes : la profondeur
+d'abord, puis la couleur sur la seule surface la plus proche. Sans cela, là où deux faces de nuage
+se superposent à l'écran, la transparence s'additionnerait et ferait des taches plus opaques.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{nuit_nuages.jpg}
+    \caption{La lune, les étoiles et les nuages.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{nuit_fleurs.jpg}
+    \caption{Une forêt de nuit, en 1920 × 1080.}
+  \end{subfigure}
+  \par\medskip
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{grotte_eclairee.jpg}
+    \caption{Une grotte : la SSAO assombrit les recoins.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{lac_gele_main.jpg}
+    \caption{Un lac gelé, avec la main du joueur.}
+  \end{subfigure}
+  \caption{Quelques ambiances.}
+  \label{fig:ambiances}
+\end{figure}
+
+% ================================================================ Interface
+\chapter{L'interface}
+\label{chap:interface}
+
+\section{Texte et écran de debug}
+
+Tout le texte du jeu utilise une police de pixels dessinée dans le code, avec les accents
+nécessaires au français. L'écran de debug (touche F3, figure~\ref{fig:debug}) affiche ce que demande
+le sujet et un peu plus : images par seconde, nombre de triangles, de cubes et de chunks dessinés,
+travail en cours des threads de génération, position, biome, heure, carte graphique et mémoire
+utilisée.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{debug_f3.jpg}
+  \caption{L'écran de debug, au-dessus de la frontière entre une forêt et une toundra : 144 images
+  par seconde, près de 490\,000 triangles et 1\,227 chunks chargés.}
+  \label{fig:debug}
+\end{figure}
+
+\section{Barre d'inventaire, vie et main}
+
+La barre rapide affiche les 9 premiers emplacements de l'inventaire, avec une petite vue en 3D de
+chaque bloc, dessinée par le même code que les objets au sol. Au-dessus, dix cœurs indiquent la vie
+du joueur. Le joueur voit aussi son propre bras, et le bloc qu'il tient, qui bougent quand il frappe
+ou pose un bloc.
+
+\section{Écran d'inventaire, chat et liste des joueurs}
+
+La touche E ouvre l'\textbf{écran d'inventaire} (figure~\ref{fig:inventaire}). On y déplace les piles
+à la souris, comme dans Minecraft : un clic gauche prend ou pose une pile, un clic droit en prend la
+moitié ou pose un seul bloc, Maj et un clic envoient la pile entre le sac et la barre rapide, et un
+clic hors de l'écran jette la pile tenue. Les noms des blocs s'affichent en français au survol.
+
+La touche Entrée ouvre le \textbf{chat}, et la touche Tab, maintenue, affiche la \textbf{liste des
+joueurs connectés}.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{ecran_inventaire.jpg}
+    \caption{L'écran d'inventaire.}
+    \label{fig:inventaire}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{liste_joueurs.jpg}
+    \caption{La liste des joueurs, avec deux robots de test.}
+    \label{fig:liste}
+  \end{subfigure}
+  \caption{L'interface en jeu.}
+\end{figure}
+
+% ================================================================ Réseau
+\chapter{Le multijoueur}
+\label{chap:reseau}
+
+\section{Trois façons de lancer une partie}
+
+Le jeu se lance de trois façons :
+\begin{itemize}
+  \item \textbf{seul}, avec un serveur intégré qui ne s'ouvre pas au réseau ;
+  \item avec l'option \code{--host}, le joueur accueille d'autres joueurs sur son serveur intégré ;
+  \item avec \code{--server}, un serveur seul, sans fenêtre, que l'on pilote depuis le terminal.
+\end{itemize}
+Les autres joueurs rejoignent la partie avec \code{--connect=adresse}. Pour leur faciliter la tâche,
+l'hôte affiche au démarrage ses adresses sur le réseau local, par exemple
+« \code{192.168.1.23 (Wi-Fi)} ». Le serveur accepte 8 joueurs.
+
+\section{Le protocole}
+
+Le client et le serveur échangent 30 types de messages, décrits par des \emph{records} Java dans une
+interface scellée. Sur le réseau, chaque message est encadré ainsi :
+\[
+\underbrace{\text{longueur}}_{\text{4 octets}} \;
+\underbrace{\text{type}}_{\text{1 octet}} \;
+\underbrace{\text{champs}}_{\text{dans l'ordre}}
+\]
+La longueur permet de savoir où s'arrête un message, et le type de savoir comment lire ses champs.
+Les messages vont dans les deux sens (annexe~\ref{annexe:messages}) : le client envoie sa position,
+les blocs qu'il change, ses coups et ses messages de chat ; le serveur annonce les autres joueurs,
+les blocs modifiés, l'heure, les objets au sol, les zombies et la vie du joueur. Le premier message,
+\code{Hello}, porte un numéro de version du protocole : un client trop ancien est refusé avec un
+message clair, plutôt que de mal interpréter la suite.
+
+\section{Qui décide de quoi}
+
+Le serveur fait autorité sur le monde : les blocs, l'heure, les objets au sol, les zombies, la vie
+des joueurs. Chaque client simule en revanche son propre joueur et envoie sa position une vingtaine
+de fois par seconde : c'est ce qui rend les déplacements immédiats, sans attendre la réponse du
+serveur. Le serveur vérifie tout de même les actions sensibles, comme la portée d'un coup porté à un
+zombie.
+
+Les autres joueurs et les zombies arrivent donc par à-coups, vingt fois par seconde. Pour qu'ils ne
+sautent pas d'un point à l'autre, le client les fait glisser en douceur vers la dernière position
+reçue, et anime leurs jambes selon la distance parcourue.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{multijoueur.jpg}
+  \caption{Deux joueurs sur le même monde : chacun voit l'autre, avec son pseudo au-dessus de la
+  tête.}
+  \label{fig:multi}
+\end{figure}
+
+\section{Déconnexions et macOS}
+
+Un joueur qui ne donne plus de nouvelles pendant 30 secondes est déconnecté, et un client qui perd
+le serveur affiche un écran d'explication au lieu de se figer. Sur macOS, la bibliothèque GLFW exige
+que la fenêtre soit créée sur le tout premier fil d'exécution du programme, ce que Java ne fait pas
+par défaut : le jeu détecte ce cas et se relance tout seul avec l'option
+\code{-XstartOnFirstThread}.
+
+% ================================================================ Zombies
+\chapter{Les zombies}
+\label{chap:zombies}
+
+\section{Apparition et disparition}
+
+La nuit, le serveur fait apparaître des zombies à la surface, entre 24 et 48 blocs de chaque joueur :
+8 au plus autour d'un même joueur, et 40 au total. Au lever du soleil, ceux qui sont à découvert
+prennent feu et perdent 2 points de vie par seconde, ce qui les tue en 10 secondes. Chaque zombie a
+son propre seuil de luminosité, tiré au hasard : ils ne s'enflamment donc pas tous au même instant,
+mais un par un, pendant le lever du jour. Ceux qui se sont abrités survivent.
+
+\section{Poursuite et combat}
+
+Un zombie repère un joueur à moins de 32 blocs, et ne le lâche qu'au-delà de 40 blocs : cet écart
+évite qu'un joueur à la limite soit repéré et oublié sans cesse. Sans cible, le zombie erre au
+hasard. Les zombies s'écartent un peu les uns des autres pour ne pas se fondre en un seul, sautent
+les marches d'un bloc, et frappent une fois par seconde, à 1,7 bloc de distance, pour un cœur et
+demi.
+
+Le joueur a 20 points de vie (10 cœurs) et récupère un demi-cœur toutes les 3 secondes, 5 secondes
+après le dernier coup reçu. Il tue un zombie en 5 coups de poing, chaque coup le faisant reculer.
+Après chaque coup, la victime est invulnérable une demi-seconde. À la mort, l'inventaire tombe au sol,
+là où le joueur est mort, et un écran propose de réapparaître.
+
+\section{Animations}
+
+Les personnages sont faits de pavés colorés (tête, corps, bras, jambes), comme dans Minecraft, avec
+un seul cube envoyé à la carte graphique : chaque morceau du corps est ce cube, déplacé, tourné et
+étiré par sa propre matrice. Les jambes et les bras balancent selon la distance parcourue, le bras
+frappe lors d'un coup, le corps rougit quand il est touché, bascule sur le côté quand il meurt, et des
+flammes l'entourent quand il brûle.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{zombies_approche.jpg}
+    \caption{Des zombies approchent, la nuit.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{coup_recu.jpg}
+    \caption{Un coup reçu : l'écran rougit.}
+  \end{subfigure}
+  \caption{Les zombies.}
+  \label{fig:zombies}
+\end{figure}
+
+% ================================================================ Son
+\chapter{Le son}
+\label{chap:son}
+
+\section{Des sons libres}
+
+Le jeu n'utilise aucun son ni aucune musique de Minecraft. Tous viennent de deux jeux libres,
+\textbf{Minetest Game} et \textbf{VoxeLibre}, sous licences CC0, CC BY, CC BY-SA ou MIT, et leurs
+auteurs sont crédités dans le fichier \code{CREDITS-SONS.md} du dépôt.
+
+\section{Le son en 3D}
+
+Le son passe par \textbf{OpenAL Soft}, une bibliothèque de son 3D : chaque son est placé dans
+l'espace, et OpenAL calcule son volume selon la distance (atténuation linéaire, entre 2 et 32 blocs)
+et sa répartition entre les deux oreilles selon la direction. Les fichiers OGG sont décodés par
+stb\_vorbis, puis ramenés en mono, car OpenAL ne spatialise que les sons mono. Le jeu dispose de 32
+voix ; si toutes sont occupées, la plus ancienne est remplacée. La plupart des sons ont plusieurs
+variantes, et chaque son est joué avec une hauteur légèrement différente : dix pas de suite ne
+sonnent jamais pareil.
+
+Les bruitages couvrent :
+\begin{itemize}
+  \item les \textbf{blocs} cassés et posés, selon leur matière (pierre, terre, sable, bois, neige,
+        glace\dots) ;
+  \item les \textbf{pas}, selon le sol, ainsi que les sauts, les atterrissages, les plongeons et la
+        nage ;
+  \item les \textbf{coups} et les cris des joueurs ;
+  \item les \textbf{zombies} : grognements au hasard, cris, pas, et grésillement quand ils brûlent ;
+  \item les mêmes sons pour les \textbf{autres joueurs}, placés là où ils se trouvent.
+\end{itemize}
+
+\section{La musique}
+
+La musique suit le fonctionnement de Minecraft : de temps en temps un morceau, puis 2 à 5 minutes de
+silence. Chaque morceau est choisi selon l'endroit où l'on se trouve quand il commence : le biome,
+une grotte, ou la nuit. Il monte en douceur sur 3 secondes, puis va jusqu'au bout, même si l'on
+change de biome.
+
+Un morceau décodé pèse plusieurs dizaines de mégaoctets : il n'est donc pas décodé d'un coup, mais
+lu en \textbf{streaming}, par tranches d'une seconde. Quatre tranches attendent dans la file
+d'OpenAL ; à chaque image, les tranches déjà jouées sont remplies avec la suite du morceau et
+remises dans la file.
+
+\section{Sous l'eau et dans les grottes}
+
+OpenAL Soft propose des effets audio, que le jeu utilise de deux façons :
+\begin{itemize}
+  \item \textbf{sous l'eau}, tous les sons passent par un filtre passe-bas, qui coupe les aigus et
+        baisse le volume : on entend un son sourd, comme quand on plonge la tête sous l'eau ;
+  \item \textbf{dans une grotte}, une réverbération ajoute de l'écho. Pour savoir si l'on est dans
+        une grotte, le jeu lance quatre fois par seconde 26 rayons autour de la caméra : si presque
+        tous butent sur de la roche, on est enfermé. Plus les parois sont loin, plus l'écho est
+        fort. Une petite cabane n'en a qu'un peu, une grande grotte beaucoup.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{son_effets.png}
+  \caption{Le même pas sur la pierre, enregistré en sortie du jeu. En haut, l'onde ; en bas, les
+  fréquences au cours du temps. Sous l'eau, les aigus disparaissent ; dans une grotte, l'écho
+  prolonge le son pendant près de deux secondes.}
+  \label{fig:son}
+\end{figure}
+
+% ================================================================ Bugs
+\chapter{Bugs mémorables}
+\label{chap:bugs}
+
+Certains bugs ont appris plus que les fonctionnalités elles-mêmes. Voici les plus instructifs, dans
+l'ordre où ils sont apparus.
+
+\section{La souris sous WSL}
+\label{sec:bug-wsl}
+
+Sous WSL, la fenêtre du jeu passe par WSLg, une couche qui affiche les programmes Linux sous Windows.
+La souris y était peu fiable en mode « capturé » (celui des jeux à la première personne), et la carte
+graphique n'était pas toujours celle de l'ordinateur. Plutôt que de lutter contre cette couche, le
+jeu est compilé dans WSL puis lancé avec le Java de Windows, par un script, \code{run-windows.sh}. Le
+même \code{.jar} sert pour les deux systèmes. C'est ce choix qui a rendu le jeu multiplateforme dès
+le premier jour.
+
+Le premier lancement sous Windows a aussi affiché des accents illisibles dans le terminal : forcer
+l'UTF-8 convient à Linux, mais la console Windows utilise sa propre page de code. Le jeu ne force
+donc plus l'encodage sous Windows.
+
+\section{Les ombres qui tremblent}
+\label{sec:bug-ombres}
+
+La carte d'ombres était orientée selon la direction exacte du soleil. Comme le soleil bouge en
+continu, la carte tournait très légèrement à chaque image, et les pixels de la carte ne tombaient
+jamais au même endroit sur le terrain : les bords des ombres scintillaient en permanence. La
+correction consiste à ne faire tourner la carte que par pas de 1 degré, et à aligner sa position sur
+la taille de ses pixels : entre deux pas, les ombres sont parfaitement immobiles.
+
+\section{Le message tronqué}
+
+Pendant l'étape du multijoueur, un client se déconnectait juste après s'être connecté, sans aucune
+explication. Le message d'accueil (\code{Welcome}) était encodé sans ses derniers champs : le
+client lisait au-delà de la fin du message, et l'erreur de lecture était avalée en silence. Deux
+corrections : compléter l'encodage, et surtout transformer toute lecture au-delà de la fin d'un
+message en une erreur claire, du type « message de type 20 trop court (13 octets) ». Le bug suivant
+de ce genre aurait été trouvé en quelques secondes.
+
+\section{Les zombies encore là à midi}
+
+Au début, chaque zombie avait une petite probabilité de disparaître à chaque seconde après le lever
+du soleil. Mais la touche T accélère le temps : une journée passe alors en 20 secondes, et la
+probabilité par seconde de temps réel ne suffisait plus. Il restait des zombies en plein midi. La
+correction a été de raisonner en luminosité plutôt qu'en temps : chaque zombie reçoit un seuil de
+lumière tiré au hasard, et prend feu quand le jour l'atteint, quelle que soit la vitesse du temps.
+
+Un bug voisin faisait disparaître tous les zombies quand le joueur mourait : le serveur cherchait le
+joueur le plus proche parmi les joueurs vivants uniquement, et, n'en trouvant plus, considérait que
+plus personne n'était là.
+
+\section{Des cœurs illisibles}
+
+Les premiers cœurs de la barre de vie étaient de simples formes rouges : sur un fond sombre, la nuit
+ou dans une grotte, on ne voyait plus combien il en restait. Ils ont été redessinés comme ceux de
+Minecraft : un petit dessin de 9 × 8 pixels avec un contour noir, un reflet et une ombre, lisible sur
+n'importe quel fond.
+
+\section{Le trou dans la glace}
+
+Un joueur qui cassait la glace d'un lac gelé pour y plonger ne pouvait plus en ressortir. La glace
+cassée laissait de l'air, et non de l'eau : la surface de l'eau se retrouvait un bloc plus bas que la
+glace autour, et l'élan pour sortir de l'eau ne montait qu'à 1,5 bloc environ. Une simulation l'a
+confirmé : les pieds du joueur plafonnaient à 60,14 alors que le dessus de la glace était à 61. Dans
+Minecraft, la glace posée sur quelque chose fond en eau quand on la casse : c'est ce que fait
+maintenant le jeu, et le joueur ressort sans difficulté.
+
+\section{Le bruit d'eau permanent}
+
+Après l'ajout des sons, nager produisait un bruit d'eau continu. Les clapotis de Minetest Game durent
+environ deux secondes, et un nouveau était lancé toutes les 0,8 seconde en nageant, et toutes les
+0,5 seconde en pataugeant : ils se superposaient en un seul bruit. Un clapotis attend maintenant la
+fin du précédent.
+
+\section{Les piles en équilibre}
+
+Quand les objets au sol sont devenus des piles, une grosse pile s'affichait en plusieurs exemplaires,
+décalés vers le haut uniquement : le deuxième cube semblait posé en équilibre sur le premier. Les
+copies sont maintenant décalées au hasard dans toutes les directions, comme dans Minecraft, ce qui
+donne un petit tas. Le hasard dépend du numéro de l'objet, pour que le tas ne tremble pas d'une image
+à l'autre.
+
+% ================================================================ Bilan
+\chapter{Bilan}
+\label{chap:bilan}
+
+\section{Le sujet et sa réalisation}
+
+Le tableau~\ref{tab:sujet} reprend les demandes du sujet et indique comment chacune a été traitée.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm}X@{}}
+    \toprule
+    Demande du sujet & Réalisation \\
+    \midrule
+    Monde procédural d'au moins 5 millions de cubes & infini en pratique, testé jusqu'à 100 millions \\
+    Au moins 5 biomes, transitions douces & 8 biomes, reliefs mélangés aux frontières \\
+    Rivières, lacs, grottes avec entrées & rivières sinueuses, lacs à plusieurs altitudes, grottes en vers \\
+    Minerais en filons & 4 minerais, filons à des profondeurs différentes \\
+    Plantes et arbres uniques & arbres construits à partir de paramètres aléatoires, 10 plantes \\
+    Distance de vue de 260 cubes & 260 blocs, chunks générés en arrière-plan \\
+    25 images par seconde en 1080p & 144 images par seconde (limite de l'écran) sur RTX 5060 \\
+    Lumière, ombres, SSAO, eau, brouillard & tout, avec un cycle jour et nuit \\
+    Nuages en volume, rendu sous l'eau & nuages dérivants, brouillard bleu sous l'eau \\
+    Gravité, saut, sprint, nage, vol & oui, aux valeurs de Minecraft \\
+    Casser, ramasser, poser, persistance & oui, avec un inventaire complet \\
+    Monstres qui poursuivent le joueur & zombies, combat, mort et réapparition \\
+    Multijoueur pour 4 joueurs & 8 joueurs, serveur intégré ou dédié \\
+    Sons d'action atténués par la distance & sons en 3D, écho, sons étouffés sous l'eau \\
+    Musique propre à chaque biome & musique selon le biome, à la manière de Minecraft \\
+    FPS, triangles, cubes, chunks, joueurs & écran F3 et liste des joueurs sur Tab \\
+    Bonus : multiplateforme, son stéréo & Linux, Windows et macOS ; son 3D \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Le sujet et sa réalisation.}
+  \label{tab:sujet}
+\end{table}
+
+\section{Deux écarts volontaires}
+\label{sec:ecarts}
+
+Le projet s'écarte du sujet sur deux points, par choix :
+\begin{itemize}
+  \item \textbf{La vitesse du joueur.} Le sujet demande environ 1 bloc par seconde en marchant,
+        2 en courant, et un vol vingt fois plus rapide que la course. Le jeu garde les vitesses de
+        Minecraft (4,3 blocs par seconde en marchant), bien plus agréables pour explorer un monde de
+        cette taille.
+  \item \textbf{La musique.} Le sujet demande une musique propre à chaque biome, avec des
+        transitions douces d'un biome à l'autre. Le jeu suit plutôt Minecraft : des morceaux de temps
+        en temps, entrecoupés de silences, choisis selon le biome au moment où ils commencent.
+\end{itemize}
+
+\section{Autocritique}
+
+\paragraph{Ce qui a bien fonctionné.} La démarche par petites étapes a permis d'avancer vite sans
+jamais casser le jeu : chaque soir, il restait jouable. Le choix d'un serveur, même en solo, a rendu
+le multijoueur presque gratuit pour toutes les fonctionnalités suivantes : objets au sol, zombies,
+combats et sons ont été écrits une fois pour toutes les situations. Enfin, la génération
+déterministe a évité d'envoyer le terrain sur le réseau et de le sauvegarder sur le disque.
+
+\paragraph{Ce qui aurait pu être fait autrement.}
+\begin{itemize}
+  \item Il n'y a pas de tests automatiques dans le dépôt. Les tests écrits pendant le développement
+        (simulations, robots, captures d'écran) ont été jetés après usage ; en garder une partie
+        aurait protégé contre les régressions.
+  \item Le serveur fait confiance au client pour son inventaire : un client modifié pourrait se
+        donner des blocs. Pour un jeu entre amis, ce n'est pas gênant, mais ce ne serait pas
+        acceptable sur un serveur public.
+  \item Le passage au serveur intégré, à l'étape 9, a demandé de réorganiser beaucoup de code. Le
+        prévoir dès l'étape 5 aurait été plus simple.
+\end{itemize}
+
+\section{Limites}
+
+\begin{itemize}
+  \item Il n'y a pas de lumière propre aux blocs : pas de torches, et les grottes ne sont éclairées
+        que par la lumière ambiante.
+  \item Il n'y a ni fabrication d'objets, ni outils : tous les blocs se cassent instantanément.
+  \item Le maillage n'utilise pas de fusion des faces voisines (greedy meshing) ni de niveaux de
+        détail : la distance de vue ne pourrait pas aller beaucoup plus loin.
+  \item Le jeu n'a été testé sur macOS que par compilation : le test sur un vrai Mac reste à faire.
+\end{itemize}
+
+\section{Perspectives}
+
+\paragraph{La lumière des blocs.} Une propagation de la lumière bloc par bloc, comme dans Minecraft,
+permettrait des torches et des grottes vraiment sombres, ce qui donnerait tout son sens aux zombies
+souterrains.
+
+\paragraph{Fabrication et outils.} Un établi, des recettes et des outils qui cassent certains blocs
+plus vite donneraient un but au minage.
+
+\paragraph{Plus de monstres et d'animaux.} Le système des zombies est générique : d'autres créatures,
+hostiles ou non, pourraient s'y ajouter sans changer le protocole.
+
+\paragraph{Un rendu plus économe.} La fusion des faces voisines et des niveaux de détail pour les
+chunks lointains permettraient d'aller bien au-delà de 260 blocs de distance de vue.
+
+% ================================================================ Conclusion
+\chapter{Conclusion}
+
+Ce projet avait pour but de reproduire, sans moteur de jeu, l'essentiel de ce qui fait Minecraft : un
+monde infini à explorer, que l'on peut transformer, partager avec d'autres joueurs et peupler de
+monstres. ft\_minecraft remplit cet objectif : le monde se génère à la volée sur huit biomes, le rendu
+tourne largement au-dessus des 25 images par seconde demandées, et le jeu se joue à plusieurs, avec du
+son en 3D.
+
+Au-delà du résultat, le projet a été l'occasion de toucher à beaucoup de domaines à la fois : la
+génération procédurale, la programmation graphique avec OpenGL et ses shaders, la physique d'un
+joueur dans une grille, la programmation concurrente, la conception d'un protocole réseau et le son
+3D. Il a surtout montré l'intérêt d'avancer par petites étapes vérifiées, et de tester chaque
+fonctionnalité en jouant : la plupart des bugs les plus intéressants ont été trouvés de cette façon.
+
+% ================================================================ Annexes
+\appendix
+
+\chapter{Installation et commandes}
+
+\section{Installation}
+
+Les instructions complètes, pour Linux, Windows (avec ou sans WSL) et macOS, sont dans le fichier
+\code{README.md} du dépôt. En résumé, sous Debian ou Ubuntu :
+\begin{lstlisting}
+./setup.sh     # une seule fois : JDK, Maven, bibliothèques OpenGL
+./run.sh       # compile et lance le jeu
+\end{lstlisting}
+
+\section{Options de lancement}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}lX@{}}
+    \toprule
+    Option & Effet \\
+    \midrule
+    \code{--host[=PORT]} & jouer en accueillant d'autres joueurs (port 25565 par défaut) \\
+    \code{--connect=HÔTE[:PORT]} & rejoindre une partie \\
+    \code{--server[=PORT]} & serveur seul, sans fenêtre \\
+    \code{--name=PSEUDO} & pseudo du joueur, et nom de sa sauvegarde \\
+    \code{--seed=N} & graine du monde \\
+    \code{--time=H} & heure de départ, de 0 à 24 \\
+    \code{--pos=X,Z} ou \code{--pos=X,Y,Z} & position de départ \\
+    \code{--look=LACET,TANGAGE} & direction du regard au départ, en degrés \\
+    \code{--windowed} & rester en fenêtre sur un écran de 1080p ou moins \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Commandes}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}lX@{}}
+    \toprule
+    Touche & Action \\
+    \midrule
+    Z Q S D (W A S D en QWERTY) & se déplacer \\
+    Espace & sauter, nager vers le haut \\
+    Ctrl gauche & courir \\
+    F & voler (Espace et Maj gauche pour monter et descendre) \\
+    Clic gauche, clic droit & casser, poser un bloc \\
+    1 à 9, molette & choisir le bloc en main \\
+    E & écran d'inventaire \\
+    A (Q en QWERTY) & jeter le bloc en main (avec Ctrl : toute la pile) \\
+    Entrée & chat \\
+    Tab (maintenu) & liste des joueurs connectés \\
+    T (maintenu) & accélérer le temps \\
+    O, K & activer ou couper les ombres, l'occlusion ambiante \\
+    V & synchronisation verticale \\
+    F1, F2, F3, F11 & masquer l'interface, capture d'écran, écran de debug, plein écran \\
+    Échap & libérer la souris, puis quitter \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Dans le chat, \code{/musique} coupe ou remet la musique, \code{/musique suivante} lance un autre
+morceau, et \code{/musique 0} à \code{/musique 100} règle son volume.
+
+\chapter{Les messages réseau}
+\label{annexe:messages}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}X@{}}
+    \toprule
+    \multicolumn{2}{@{}l}{\textbf{Du client vers le serveur}} \\
+    \midrule
+    \code{Hello} & version du protocole et pseudo : premier message envoyé \\
+    \code{PlayerMove} & position et regard, plusieurs fois par seconde \\
+    \code{PlayerSnapshot} & état complet du joueur et inventaire, pour la sauvegarde \\
+    \code{SetBlock} & un bloc cassé ou posé \\
+    \code{TossItem} & une pile jetée, avec sa direction \\
+    \code{AttackMob}, \code{Swing} & un coup porté à un zombie, un coup de bras \\
+    \code{Respawn} & réapparaître après la mort \\
+    \code{TimeSpeed} & touche d'accélération du temps appuyée ou relâchée \\
+    \code{ChatSend}, \code{Bye} & un message de chat, le départ du joueur \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{Du serveur vers le client}} \\
+    \midrule
+    \code{Welcome} & numéro du joueur, graine, heure, sauvegarde et inventaire \\
+    \code{ChunkEdits}, \code{BlockChanged} & les blocs modifiés d'un chunk, un bloc changé \\
+    \code{TimeSync} & l'heure et la vitesse du temps, une fois par seconde \\
+    \code{PlayerJoined}, \code{PlayerUpdate}, \code{PlayerLeft} & les autres joueurs \\
+    \code{ItemSpawned}, \code{ItemMoved}, \code{ItemCount}, \code{ItemRemoved}, \code{ItemCollected} & les objets au sol \\
+    \code{MobSpawned}, \code{MobMoved}, \code{MobRemoved} & les zombies \\
+    \code{PlayerHealth} & la vie du joueur et le recul d'un coup \\
+    \code{EntityEvent} & coup reçu, coup de bras, mort, prise de feu \\
+    \code{Chat}, \code{Disconnect} & une ligne de chat, un refus ou un renvoi motivé \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{Crédits}
+
+Les sons viennent de \textbf{Minetest Game} (\url{https://github.com/luanti-org/minetest_game}) et de
+\textbf{VoxeLibre} (\url{https://github.com/VoxeLibre/VoxeLibre}). Les musiques sont celles de
+VoxeLibre, composées par Dark Reaven, Jester, Exhale \& Tim Unwin, Diminixed et Herowl. Le détail des
+fichiers, de leurs auteurs et de leurs licences est dans le fichier \code{CREDITS-SONS.md} du dépôt.
+
+Le jeu s'appuie sur LWJGL (\url{https://www.lwjgl.org}), JOML (\url{https://github.com/JOML-CI/JOML}),
+OpenAL Soft et stb\_vorbis.
+
+\end{document}

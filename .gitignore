@@ -6,3 +6,10 @@ saves/
 *.iml
 *.log
 *.zip
+# Fichiers intermédiaires de LaTeX (docs/)
+*.aux
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
